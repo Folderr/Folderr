@@ -54,7 +54,6 @@ function route(fastify: FastifyInstance, core: Core) {
 					properties: { id: { type: "string" } },
 					required: ["id"],
 				},
-				response: { "4xx": { type: "string" } },
 			},
 			handler,
 		});

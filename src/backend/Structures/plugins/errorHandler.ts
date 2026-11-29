@@ -7,6 +7,7 @@ import type {
 import fp from "fastify-plugin";
 import type { User } from "../Database/db-class.js";
 import { FolderrError } from "../folderr-error.js";
+import { clearUploadHeaders } from "../Utilities/upload-types.js";
 
 // Unhandled errors a route can have before it's taken offline
 const MAX_ERRORS = 5;
@@ -112,6 +113,9 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 				(400 <= status && status < 500);
 
 			if (toAnswerOrNotToAnswer) {
+				// e.g. a bad Range on an upload
+				clearUploadHeaders(reply);
+
 				return reply.code(status).send({
 					code: foldCode
 						? instance.utils.foldCodes[foldCode]

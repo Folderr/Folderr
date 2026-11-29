@@ -50,7 +50,10 @@ import type { ReportError } from "./plugins/errorHandler.js";
 import errorHandlerPlugin from "./plugins/errorHandler.js";
 // Local Fastify plugins
 import SentryPlugin from "./plugins/sentry.js";
-import { MAX_UPLOAD_BYTES } from "./Utilities/upload-types.js";
+import {
+	clearUploadHeaders,
+	MAX_UPLOAD_BYTES,
+} from "./Utilities/upload-types.js";
 
 // Paths served by Fastify rather than the frontend, matched as whole segments so "/login" still goes to the frontend
 const BACKEND_PATHS = /^\/(api|image|i|videos|v|file|f|link|l)(\/|$)/;
@@ -607,6 +610,9 @@ export default class Core {
 		request: FastifyRequest,
 		reply: FastifyReply,
 	): Promise<FastifyReply> {
+		// sendFile calls this when an upload's file is missing
+		clearUploadHeaders(reply);
+
 		const pathname = request.url.split("?", 1)[0];
 		if (this.config.apiOnly || /^\/api(\/|$)/.test(pathname)) {
 			return reply.status(404).send({

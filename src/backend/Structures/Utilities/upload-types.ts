@@ -155,3 +155,10 @@ export function sendUpload(
 			})
 	);
 }
+
+/** Undo sendUpload's headers when we end up not sending the file */
+export function clearUploadHeaders(reply: FastifyReply): void {
+	reply.removeHeader("content-type");
+	reply.removeHeader("content-disposition");
+	reply.removeHeader("x-content-type-options");
+}
