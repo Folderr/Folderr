@@ -1,6 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
-import { FolderrError } from "../../../Structures/folderr-error.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 import { findVerifying } from "../../../security/verification.js";
 
