@@ -205,7 +205,13 @@ async function emailSignup(
 		);
 	} catch (error: unknown) {
 		// Nobody can confirm a signup whose email never arrived, so don't let it hold the username and email
-		await request.server.db.denySelf(userInfo.id);
+		await request.server.db
+			.denySelf(userInfo.id)
+			.catch((cleanupError: unknown) => {
+				request.server.reportError(cleanupError, request, {
+					count: false,
+				});
+			});
 		// Already an EmailError: the emailer wraps its own failures
 		throw error;
 	}

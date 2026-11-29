@@ -147,9 +147,11 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 			}
 
 			reportError(error, request);
-			return reply
-				.code(500)
-				.send({ code: 500, message: "An internal error occurred" });
+			// The fold code says what failed (e.g. 1062 for an email) without giving away the details
+			return reply.code(500).send({
+				code: foldCode ? instance.utils.foldCodes[foldCode] : 500,
+				message: "An internal error occurred",
+			});
 		},
 	);
 
