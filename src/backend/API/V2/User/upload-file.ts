@@ -2,6 +2,7 @@ import { createWriteStream } from "node:fs";
 import { rename } from "node:fs/promises";
 import { pipeline } from "node:stream";
 import { promisify } from "node:util";
+import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { fileTypeFromFile } from "file-type";
 import type { Core } from "../../../internals.js";
@@ -41,7 +42,17 @@ function route(fastify: FastifyInstance, core: Core) {
 					examples: [
 						{ code: 401, message: "Authorization failed." },
 						{ code: 1001, message: "File not found!" },
-						{ code: 1065, message: "Upload was aborted" },
+						{
+							code: 400,
+							message:
+								"Invalid Upload, must be content-type multipart/form-data",
+						},
+						{ code: 400, message: "Multipart Boundary Required" },
+						{
+							code: 1000,
+							message:
+								"File failed to be parsed! Was the file correct? Was the request aborted?",
+						},
 						{
 							code: 1004,
 							message:
@@ -70,11 +81,42 @@ function route(fastify: FastifyInstance, core: Core) {
 				},
 			},
 		},
-		preHandler: fastify.policy.requireUser,
+		preHandler: [
+			fastify.policy.requireUser,
+			async (request, reply) => {
+				// The function itself doesn't need anything async, but the transpiler won't typecheck otherwise.
+				if (!request.isMultipart()) {
+					return reply
+						.status(request.server.codes.badReq)
+						.send({
+							code: request.server.codes.badReq,
+							message:
+								"Invalid Upload, must be content-type multipart/form-data",
+						});
+				}
+			},
+		],
 		async handler(request: FastifyRequest, reply: FastifyReply) {
 			const auth = fastify.requestUser(request);
 
-			const file = await request.file();
+			let file: MultipartFile | undefined;
+			try {
+				file = await request.file();
+			} catch (error: unknown) {
+				if (
+					error instanceof Error &&
+					error.message === "Multipart: Boundary not found"
+				) {
+					return reply
+						.status(request.server.codes.badReq)
+						.send({
+							code: request.server.codes.badReq,
+							message: "Multipart Boundary Required",
+						});
+				}
+
+				throw error;
+			}
 
 			if (!file?.file) {
 				return reply.status(request.server.codes.badReq).send({
@@ -115,9 +157,13 @@ function route(fastify: FastifyInstance, core: Core) {
 
 			const id = await core.Utils.genShortId();
 			const filePath = uploadPath(id, ext);
+			const stream = createWriteStream(filePath);
+			let writeError: unknown;
+
+			stream.once("error", (error) => (writeError = error));
 
 			try {
-				await pump(file.file, createWriteStream(filePath));
+				await pump(file.file, stream);
 			} catch (error: unknown) {
 				await discard(filePath);
 				if (
@@ -131,17 +177,16 @@ function route(fastify: FastifyInstance, core: Core) {
 							message: `File is too large. The maximum size is ${MAX_UPLOAD_LABEL}`,
 						});
 				}
-
-				// The client dropped the connection mid-upload. That isn't our failure
-				if (request.raw.readableAborted) {
-					return reply.status(request.server.codes.badReq).send({
-						code: core.Utils.foldCodes.uploadAborted,
-						message: "Upload was aborted",
-					});
+				// Couldn't write the full file to the stream... damn
+				if (writeError) {
+					throw writeError;
 				}
 
-				// The error handler logs, reports and answers it as a 500
-				throw error;
+				return reply.status(request.server.codes.badReq).send({
+					code: request.server.utils.foldCodes.fileParserError,
+					message:
+						"File failed to be parsed! Was the file correct? Was the request aborted?",
+				});
 			}
 
 			if (file.file.truncated) {
