@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
 import { WARNING_TITLE } from "../../../Structures/constants/index.js";
+import { User } from "../../../Structures/Database/db-class.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 
 const path = "/warn/:id";
@@ -110,7 +111,7 @@ function route(fastify: FastifyInstance, core: Core) {
 					);
 				} catch (error: unknown) {
 					request.server.reportError(error, request, {
-						user,
+						user: request.server.requestUser(request),
 						count: false,
 					});
 				}

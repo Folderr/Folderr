@@ -19,7 +19,7 @@ export type ReportOptions = {
 	count?: boolean;
 };
 
-/** Logs an error, reports it to Sentry and counts it against the route. Never sends a response. */
+/** Logs an error, reports it to Sentry and counts it against the route. Never sends a response. Logs expected errors which don't count towards taking a route offline */
 export type ReportError = (
 	error: unknown,
 	request?: FastifyRequest,
@@ -37,6 +37,28 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 
 	const reportError: ReportError = (error, request, options = {}) => {
 		const route = request ? routeOf(request) : undefined;
+		// We still notify the instance logs of errors that Folderr considers "expected" (ex: Email server is slow)
+		// However we don't really need to record this as a genuine problem and take a route offline
+		if (error instanceof FolderrError && error.expected) {
+			instance.log.warn(
+				{ err: error, route, reqId: request?.id },
+				"Expected error",
+			);
+			instance.sentry.withScope((scope) => {
+				scope.setLevel("warning");
+				scope.setFingerprint([
+					"expected",
+					error.name,
+					error.code ?? "unknown",
+				]);
+				if (route) {
+					scope.setTag("route", route);
+				}
+				instance.sentry.captureException(error);
+			});
+			return;
+		}
+
 		if (route && options.count !== false) {
 			errorCounts.set(route, (errorCounts.get(route) ?? 0) + 1);
 		}

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
+import { User } from "../../../Structures/Database/db-class.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 import { routeType } from "../../../Structures/Utilities/upload-types.js";
 
@@ -49,7 +50,10 @@ async function notifyOwner(
 			url,
 		);
 	} catch (error: unknown) {
-		request.server.reportError(error, request, { count: false, user });
+		request.server.reportError(error, request, {
+			count: false,
+			user: request.server.requestUser(request),
+		});
 	}
 }
 

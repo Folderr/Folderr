@@ -116,15 +116,9 @@ function route(fastify: FastifyInstance, core: Core) {
 						core.config.url,
 					);
 				} catch (error: unknown) {
-					request.server.reportError(
-						new FolderrError("Failed to send a welcome email", {
-							cause: error,
-						}),
-						request,
-						{
-							count: false,
-						},
-					);
+					request.server.reportError(error, request, {
+						count: false,
+					});
 				}
 			}
 
