@@ -92,8 +92,19 @@ async function route(fastify: FastifyInstance, core: Core) {
 				user.id,
 				request.body.reason,
 			);
-			if (ban) {
-				if (core.emailer.active) {
+			if (!ban) {
+				return reply.status(core.codes.notAccepted).send({
+					code: core.codes.notAccepted,
+					message: "BAN FAILED",
+				});
+			}
+
+			// The ban itself first, so a mail problem can't leave the account active
+			await core.db.markUserForDeletion(user.id);
+			core.addDeleter(user.id);
+
+			if (core.emailer.active) {
+				try {
 					const url = await core.Utils.determineHomeURL(request);
 					await core.emailer.banEmail(
 						user.email,
@@ -101,19 +112,17 @@ async function route(fastify: FastifyInstance, core: Core) {
 						user.username,
 						url,
 					);
+				} catch (error: unknown) {
+					request.server.reportError(error, request, {
+						user: fastify.requestUser(request),
+						count: false,
+					});
 				}
-
-				core.addDeleter(user.id);
-				await core.db.markUserForDeletion(user.id);
-				return reply.status(core.codes.ok).send({
-					code: core.codes.ok,
-					message: "OK",
-				});
 			}
 
-			return reply.status(core.codes.notAccepted).send({
-				code: core.codes.notAccepted,
-				message: "BAN FAILED",
+			return reply.status(core.codes.ok).send({
+				code: core.codes.ok,
+				message: "OK",
 			});
 		},
 	});
