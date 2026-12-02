@@ -1,13 +1,26 @@
 import type { FoldCodesI } from "./Utilities/fold-codes.js";
 
-export type FolderrErrorOptions = {
+/**
+ * An expected error must say how it's answered: without a statusCode the error handler would send it
+ * as a 500 carrying its own message, and report nothing
+ */
+type Classification =
+	| {
+			/** Not a bug (e.g. the mail server timing out): answered, but not counted */
+			expected: true;
+			/** The HTTP status the error handler answers with */
+			statusCode: number;
+	  }
+	| {
+			expected?: false;
+			/** The HTTP status the error handler answers with. Left unset, the error is a 500 */
+			statusCode?: number;
+	  };
+
+export type FolderrErrorOptions = Classification & {
 	cause?: unknown;
-	/** The HTTP status the error handler answers with. Left unset, the error is a 500 */
-	statusCode?: number;
 	/** The fold code sent as the response's `code`, by name. The error handler turns it into the number */
 	foldCode?: keyof FoldCodesI;
-	/** A 5xx that isn't a bug (e.g. the mail server timing out): answered, but not reported or counted */
-	expected?: boolean;
 	/** A machine-readable ID, like "DB_CONFLICT_ERROR" or a library's own code ("ETIMEDOUT") */
 	code?: string;
 };

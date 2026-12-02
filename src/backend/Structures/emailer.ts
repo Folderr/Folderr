@@ -59,12 +59,10 @@ export class EmailError extends FolderrError {
 
 		super(
 			recipientRefused ? "That address cannot receive email" : message,
-			{
-				...options,
-				code,
-				expected: statusCode !== undefined,
-				statusCode,
-			},
+			// A status code means we know how to answer it, so it's expected
+			statusCode === undefined
+				? { ...options, code }
+				: { ...options, code, expected: true, statusCode },
 		);
 		this.name = "EmailError";
 	}
@@ -101,7 +99,8 @@ export default class Emailer {
 		selfTest?: boolean,
 	) {
 		this.#core = core;
-		this.active = Boolean(options?.auth.pass);
+		this.active =
+			Boolean(options?.auth.pass) && Boolean(options?.auth.user);
 		if (this.active) {
 			this.mailer = nodemailer.createTransport({
 				...options,
