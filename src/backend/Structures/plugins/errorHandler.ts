@@ -36,7 +36,7 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 	const adminNotified = new Set<string>();
 
 	const reportError: ReportError = (error, request, options = {}) => {
-		const route = request ? routeOf(request) : undefined;
+		const route = request && !request.is404 ? routeOf(request) : undefined;
 		// We still notify the instance logs of errors that Folderr considers "expected" (ex: Email server is slow)
 		// However we don't really need to record this as a genuine problem and take a route offline
 		if (error instanceof FolderrError && error.expected) {
