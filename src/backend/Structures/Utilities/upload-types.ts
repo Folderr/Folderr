@@ -100,7 +100,7 @@ export function routeType(contentType: string): "image" | "video" | "file" {
  * Never pass recursive: a path that turns out to be a directory should fail, not delete the tree.
  */
 export async function removeUpload(path: string): Promise<void> {
-	await rm(path, { force: true, maxRetries: 3 });
+	await rm(path, { force: true, maxRetries: 2 });
 }
 
 /** The first bytes of a saved upload */
