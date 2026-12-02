@@ -51,6 +51,7 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 					error.name,
 					error.code ?? "unknown",
 				]);
+				scope.setTag("kind", error.name);
 				if (route) {
 					scope.setTag("route", route);
 				}
@@ -68,6 +69,8 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 			"Unhandled error",
 		);
 		instance.sentry.withScope((scope) => {
+			if (error instanceof Error) scope.setTag("kind", error.name);
+
 			if (request) {
 				scope.setTag("route", route);
 				scope.addEventProcessor((event) =>
