@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
+import type { User } from "../../../Structures/Database/db-class.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 import { routeType } from "../../../Structures/Utilities/upload-types.js";
 
@@ -32,6 +33,7 @@ async function notifyOwner(
 	owner: string,
 	id: string,
 	type: string,
+	admin: User,
 ): Promise<void> {
 	if (!core.emailer.active) {
 		return;
@@ -51,7 +53,7 @@ async function notifyOwner(
 	} catch (error: unknown) {
 		request.server.reportError(error, request, {
 			count: false,
-			user: request.server.requestUser(request),
+			user: admin,
 		});
 	}
 }
@@ -60,6 +62,7 @@ async function takedownFile(
 	core: Core,
 	id: string,
 	request: TakedownRequest,
+	admin: User,
 ): Promise<TakedownResult> {
 	// Look the file up first; purgeFile only says whether it removed anything
 	const del = await core.db.findFile({ id });
@@ -74,7 +77,14 @@ async function takedownFile(
 		};
 	}
 
-	await notifyOwner(core, request, del.owner, id, routeType(del.contentType));
+	await notifyOwner(
+		core,
+		request,
+		del.owner,
+		id,
+		routeType(del.contentType),
+		admin,
+	);
 	return {
 		httpCode: core.codes.ok,
 		msg: { code: core.codes.ok, message: "OK" },
@@ -85,6 +95,7 @@ async function takedownLink(
 	core: Core,
 	id: string,
 	request: TakedownRequest,
+	admin: User,
 ): Promise<TakedownResult> {
 	const del = await core.db.findAndDeleteLink({ id });
 	if (!del) {
@@ -97,7 +108,7 @@ async function takedownLink(
 		};
 	}
 
-	await notifyOwner(core, request, del.owner, id, "Link");
+	await notifyOwner(core, request, del.owner, id, "Link", admin);
 	return {
 		httpCode: core.codes.ok,
 		msg: { code: core.codes.ok, message: "OK" },
@@ -151,6 +162,7 @@ function route(fastify: FastifyInstance, core: Core) {
 		},
 		preHandler: fastify.policy.requireAdmin,
 		async handler(request: TakedownRequest, reply: FastifyReply) {
+			const admin = request.server.requestUser(request); // Throws if the auth hook is missing
 			if (
 				!["file", "link"].includes(request.params.type) ||
 				!/^[\dA-Za-z]+$/.test(request.params.id)
@@ -163,8 +175,18 @@ function route(fastify: FastifyInstance, core: Core) {
 
 			const out =
 				request.params.type === "file"
-					? await takedownFile(core, request.params.id, request)
-					: await takedownLink(core, request.params.id, request);
+					? await takedownFile(
+							core,
+							request.params.id,
+							request,
+							admin,
+						)
+					: await takedownLink(
+							core,
+							request.params.id,
+							request,
+							admin,
+						);
 			return reply.status(out.httpCode).send(out.msg);
 		},
 	});

@@ -72,6 +72,7 @@ async function route(fastify: FastifyInstance, core: Core) {
 			request: FastifyRequest<RouteTypes>,
 			reply: FastifyReply,
 		) {
+			const admin = request.server.requestUser(request); // Throws if the auth hook is missing
 			if (!core.Utils.isValidFolderrId(request.params.id)) {
 				return reply.status(core.codes.badReq).send({
 					code: core.codes.badReq,
@@ -114,7 +115,7 @@ async function route(fastify: FastifyInstance, core: Core) {
 					);
 				} catch (error: unknown) {
 					request.server.reportError(error, request, {
-						user: fastify.requestUser(request),
+						user: admin,
 						count: false,
 					});
 				}
