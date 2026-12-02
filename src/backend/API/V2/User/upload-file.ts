@@ -27,6 +27,13 @@ const pump = promisify(pipeline);
 const path = "/file";
 const method = "POST";
 
+// Cleanup shouldn't fail. If it does, report it without hiding the real response
+async function discard(target: string, request: FastifyRequest): Promise<void> {
+	await removeUpload(target).catch((error: unknown) => {
+		request.server.reportError(error, request);
+	});
+}
+
 function route(fastify: FastifyInstance, core: Core) {
 	fastify.route({
 		method,
@@ -86,13 +93,11 @@ function route(fastify: FastifyInstance, core: Core) {
 			async (request, reply) => {
 				// The function itself doesn't need anything async, but the transpiler won't typecheck otherwise.
 				if (!request.isMultipart()) {
-					return reply
-						.status(request.server.codes.badReq)
-						.send({
-							code: request.server.codes.badReq,
-							message:
-								"Invalid Upload, must be content-type multipart/form-data",
-						});
+					return reply.status(request.server.codes.badReq).send({
+						code: request.server.codes.badReq,
+						message:
+							"Invalid Upload, must be content-type multipart/form-data",
+					});
 				}
 			},
 		],
@@ -107,12 +112,10 @@ function route(fastify: FastifyInstance, core: Core) {
 					error instanceof Error &&
 					error.message === "Multipart: Boundary not found"
 				) {
-					return reply
-						.status(request.server.codes.badReq)
-						.send({
-							code: request.server.codes.badReq,
-							message: "Multipart Boundary Required",
-						});
+					return reply.status(request.server.codes.badReq).send({
+						code: request.server.codes.badReq,
+						message: "Multipart Boundary Required",
+					});
 				}
 
 				throw error;
@@ -149,12 +152,6 @@ function route(fastify: FastifyInstance, core: Core) {
 					});
 			}
 
-			// Cleanup shouldn't fail. If it does, report it without hiding the real response
-			const discard = (target: string) =>
-				removeUpload(target).catch((error: unknown) => {
-					request.server.reportError(error, request);
-				});
-
 			const id = await core.Utils.genShortId();
 			const filePath = uploadPath(id, ext);
 			const stream = createWriteStream(filePath);
@@ -165,7 +162,7 @@ function route(fastify: FastifyInstance, core: Core) {
 			try {
 				await pump(file.file, stream);
 			} catch (error: unknown) {
-				await discard(filePath);
+				await discard(filePath, request);
 				if (
 					error instanceof
 					core.app.multipartErrors.RequestFileTooLargeError
@@ -190,7 +187,7 @@ function route(fastify: FastifyInstance, core: Core) {
 			}
 
 			if (file.file.truncated) {
-				await discard(filePath);
+				await discard(filePath, request);
 				return reply.status(request.server.codes.contentTooLarge).send({
 					code: core.Utils.foldCodes.fileSizeLimit,
 					message: `File is too large. The maximum size is ${MAX_UPLOAD_LABEL}`,
@@ -207,7 +204,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				detected,
 			);
 			if (!checked.ok) {
-				await discard(filePath);
+				await discard(filePath, request);
 				return reply
 					.status(request.server.codes.unprocessableContent)
 					.send(
@@ -242,7 +239,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				});
 			} catch (error: unknown) {
 				// Without a record the link would never work, so don't keep the file
-				await discard(storedPath);
+				await discard(storedPath, request);
 				throw error;
 			}
 
