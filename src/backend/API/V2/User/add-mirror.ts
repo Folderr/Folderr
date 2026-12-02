@@ -93,9 +93,6 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			let r: Response<MirrorResponse> | undefined;
-			let id: string | undefined;
-			let u: string | undefined;
 			try {
 				const url = new URL(request.body.url);
 				if (
@@ -114,7 +111,17 @@ function route(fastify: FastifyInstance, core: Core) {
 						message: "Invalid Mirror URL",
 					});
 				}
+			} catch {
+				return reply.status(request.server.codes.badReq).send({
+					code: core.Utils.foldCodes.mirrorInvalidUrl,
+					message: "Invalid Mirror URL",
+				});
+			}
 
+			let r: Response<MirrorResponse> | undefined;
+			let id: string | undefined;
+			let u: string | undefined;
+			try {
 				u = await core.Utils.determineHomeURL(request);
 				const out = await fastify.mirrors.genMirrorKey(
 					u,
