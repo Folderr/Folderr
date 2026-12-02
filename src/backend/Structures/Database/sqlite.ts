@@ -13,15 +13,16 @@ import {
 } from "drizzle-orm";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { mkdir, unlink } from "fs/promises";
+import { mkdir } from "fs/promises";
 import { dirname, join, resolve } from "path";
 import process from "process";
 import { fileURLToPath } from "url";
 import type { Config } from "../../handlers/config-handler.js";
 import { TOKEN_EXPIRY_DAYS } from "../constants/database.js";
+import { ENUMS } from "../constants/index.js";
 import { WARNING_TITLE } from "../constants/notifications.js";
 import logger from "../logger.js";
-import { uploadPath } from "../Utilities/upload-types.js";
+import { removeUpload, uploadPath } from "../Utilities/upload-types.js";
 import type {
 	Ban,
 	ContentCounts,
@@ -267,6 +268,7 @@ export default class SQLiteDB extends DBClass {
 			if (isDuplicateConstraintError(error)) {
 				throw new DBConflictError("Email already banned", {
 					cause: error,
+					foldCode: "alreadyBanned",
 				});
 			}
 			throw new DatabaseError(
@@ -587,9 +589,13 @@ export default class SQLiteDB extends DBClass {
 			});
 		} catch (error: unknown) {
 			if (isDuplicateConstraintError(error)) {
-				throw new DBConflictError("Username or email already in use", {
-					cause: error,
-				});
+				throw new DBConflictError(
+					ENUMS.RESPONSES.TAKEN.USERNAME_OR_EMAIL,
+					{
+						cause: error,
+						foldCode: "usernameOrEmailTaken",
+					},
+				);
 			}
 			throw new DatabaseError(
 				"An unknown error occurred while updating the user",
@@ -832,9 +838,13 @@ export default class SQLiteDB extends DBClass {
 			});
 		} catch (error) {
 			if (isDuplicateConstraintError(error)) {
-				throw new DBConflictError("Username or email already in use", {
-					cause: error,
-				});
+				throw new DBConflictError(
+					ENUMS.RESPONSES.TAKEN.USERNAME_OR_EMAIL,
+					{
+						cause: error,
+						foldCode: "usernameOrEmailTaken",
+					},
+				);
 			}
 			throw new DatabaseError(
 				"An unknown error occurred while creating the signup",
@@ -897,18 +907,16 @@ export default class SQLiteDB extends DBClass {
 		if (!file) return false;
 		const path = uploadPath(file.id, file.ext);
 		try {
-			await unlink(path);
+			await removeUpload(path);
 		} catch (error: unknown) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-				logger.error(
-					new Error(`Database could not delete file ${path}`, {
-						cause: error,
-					}),
-				);
-			}
+			logger.error(
+				new Error(`Database could not delete file ${path}`, {
+					cause: error,
+				}),
+			);
 		}
 
-		return true; // The record is gone; the file may still be on disk if unlink failed (logged above)
+		return true; // The record is gone; the file may still be on disk if removing it failed (logged above)
 	}
 
 	async purgeFilesByIds(owner: string, ids: string[]): Promise<number> {

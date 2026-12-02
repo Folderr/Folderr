@@ -20,12 +20,11 @@
  */
 
 import { EventEmitter } from "node:events";
-import { unlink } from "node:fs/promises";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import * as Sentry from "@sentry/node";
 import type DB from "../Database/db-class.js";
 import logger from "../logger.js";
-import { uploadPath } from "./upload-types.js";
+import { removeUpload, uploadPath } from "./upload-types.js";
 
 // Upload records read from the database at a time
 const PAGE_SIZE = 500;
@@ -127,18 +126,8 @@ export default class DbQueue extends EventEmitter {
 				const batch = files.slice(i, i + UNLINK_BATCH);
 				const results = await Promise.allSettled(
 					batch.map(async (file) => {
-						try {
-							await unlink(uploadPath(file.id, file.ext));
-						} catch (error: unknown) {
-							// Already gone from disk is as good as deleted
-							if (
-								(error as NodeJS.ErrnoException).code !==
-								"ENOENT"
-							) {
-								throw error;
-							}
-						}
-
+						// Already gone from disk is as good as deleted; removeUpload ignores it
+						await removeUpload(uploadPath(file.id, file.ext));
 						return file.id;
 					}),
 				);
