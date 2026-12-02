@@ -268,6 +268,7 @@ export default class SQLiteDB extends DBClass {
 			if (isDuplicateConstraintError(error)) {
 				throw new DBConflictError("Email already banned", {
 					cause: error,
+					foldCode: "alreadyBanned",
 				});
 			}
 			throw new DatabaseError(

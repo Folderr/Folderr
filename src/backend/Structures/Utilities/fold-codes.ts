@@ -10,6 +10,7 @@ export const FoldCodes = {
 	fileMimeError: 1003,
 	fileSizeLimit: 1004,
 	noUserFound: 1008,
+	alreadyBanned: 1009,
 	invalidPassword: 1012,
 	illegalPassword: 1013,
 	passwordSize: 1014,
