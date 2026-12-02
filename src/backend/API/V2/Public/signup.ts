@@ -66,7 +66,7 @@ async function route(fastify: FastifyInstance, core: Core) {
 									.PASSWORD_REQUIREMENTS,
 						},
 						{
-							code: 422,
+							code: 1062,
 							message: "That address cannot receive email",
 						},
 					],
