@@ -27,7 +27,7 @@
  */
 
 import type { FastifyReply } from "fastify";
-import { open, unlink } from "fs/promises";
+import { open, rm } from "fs/promises";
 import { join } from "path";
 import process from "process";
 import {
@@ -94,15 +94,13 @@ export function routeType(contentType: string): "image" | "video" | "file" {
 	return "file";
 }
 
-/** Deletes a stored upload. A file that is already gone is fine; any other failure is thrown */
+/**
+ * Deletes a stored upload. A file that is already gone is fine, and a brief lock (EBUSY/EPERM,
+ * common on Windows) is retried; any other failure is thrown.
+ * Never pass recursive: a path that turns out to be a directory should fail, not delete the tree.
+ */
 export async function removeUpload(path: string): Promise<void> {
-	try {
-		await unlink(path);
-	} catch (error: unknown) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-			throw error;
-		}
-	}
+	await rm(path, { force: true, maxRetries: 3 });
 }
 
 /** The first bytes of a saved upload */
