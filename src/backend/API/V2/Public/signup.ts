@@ -65,6 +65,10 @@ async function route(fastify: FastifyInstance, core: Core) {
 								constants.ENUMS.RESPONSES.PASSWORD
 									.PASSWORD_REQUIREMENTS,
 						},
+						{
+							code: 422,
+							message: "That address cannot receive email",
+						},
 					],
 					type: "object",
 					properties: {

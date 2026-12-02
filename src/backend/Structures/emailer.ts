@@ -34,7 +34,12 @@ export class EmailError extends FolderrError {
 	) {
 		// Nodemailer names its failures with a string code, like "ETIMEDOUT" or "EAUTH"
 		const cause = options?.cause as
-			| { code?: unknown; originalCode?: unknown }
+			| {
+					code?: unknown;
+					originalCode?: unknown;
+					command?: string;
+					permanent?: boolean;
+			  }
 			| undefined;
 		const code = typeof cause?.code === "string" ? cause.code : undefined;
 		// A slow mail server isn't a bug, so a timeout is answered as a 503 without being reported.
@@ -42,12 +47,25 @@ export class EmailError extends FolderrError {
 		// ESOCKET and keeps the socket's ETIMEDOUT in originalCode
 		const timedOut =
 			code === "ETIMEDOUT" || cause?.originalCode === "ETIMEDOUT";
-		super(message, {
-			...options,
-			code,
-			expected: timedOut,
-			statusCode: timedOut ? codes.serviceUnavailable : undefined,
-		});
+		let statusCode: number | undefined;
+
+		// Deliberately not handling the case of Nodemailer itself rejecting the email. That means the email regex is too loose
+		const recipientRejected =
+			code === "EENVELOPE" && cause?.command === "RCPT TO";
+		const recipientRefused = recipientRejected && cause?.permanent; // Permanent refusal, bad email
+		if (recipientRefused) statusCode = codes.unprocessableContent;
+		else if (recipientRejected || timedOut)
+			statusCode = codes.serviceUnavailable;
+
+		super(
+			recipientRefused ? "That address cannot receive email" : message,
+			{
+				...options,
+				code,
+				expected: statusCode !== undefined,
+				statusCode,
+			},
+		);
 		this.name = "EmailError";
 	}
 }
