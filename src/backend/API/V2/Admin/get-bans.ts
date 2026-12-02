@@ -59,10 +59,6 @@ function route(fastify: FastifyInstance, core: Core) {
 					examples: [
 						{ code: 401, message: "Authorization failed." },
 						{ code: 403, message: "Action forbidden" },
-						{
-							code: 1053,
-							message: "Unknown Error While Fetching Bans",
-						},
 					],
 					type: "object",
 					properties: {
