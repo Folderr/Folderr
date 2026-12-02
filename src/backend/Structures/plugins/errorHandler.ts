@@ -138,6 +138,12 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 				(400 <= status && status < 500);
 
 			if (toAnswerOrNotToAnswer) {
+				// Expected errors (e.g. a mail timeout) are logged and sent to Sentry as warnings, never counted.
+				// Other 4xx are the client's mistake: not reported, so bad requests can't take a route offline
+				if (error instanceof FolderrError && error.expected) {
+					reportError(error, request);
+				}
+
 				// e.g. a bad Range on an upload
 				clearUploadHeaders(reply);
 
@@ -149,6 +155,7 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 				});
 			}
 
+			// Unexpected: logged, reported and counted
 			reportError(error, request);
 			// The fold code says what failed (e.g. 1062 for an email) without giving away the details
 			return reply.code(500).send({
