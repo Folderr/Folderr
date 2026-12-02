@@ -309,7 +309,41 @@ function route(fastify: FastifyInstance, core: Core) {
 			// If you provide the new password I hope you provide the old one too
 			fastify.policy.requirePasswordConfirmation<UpdateAccBody>((body) =>
 				Boolean(body.password),
-			), // Does the new password match the old one?
+			),
+			async (
+				request: FastifyRequest<RouteTypes>,
+				reply: FastifyReply,
+			) => {
+				// Trim check & normalization
+				const failures = [];
+				if (
+					request.body.email &&
+					request.body.email.trim() !== request.body.email
+				) {
+					failures.push("Email");
+				} else if (request.body.email) {
+					request.body.email = normalizeInput(request.body.email);
+				}
+
+				if (
+					request.body.username &&
+					request.body.username.trim() !== request.body.username
+				) {
+					failures.push("Username");
+				} else if (request.body.username) {
+					request.body.username = normalizeInput(
+						request.body.username,
+					);
+				}
+
+				if (failures.length > 0) {
+					return reply.status(request.server.codes.badReq).send({
+						code: request.server.codes.badReq,
+						message: `Remove the spaces from the start and/or end of: ${failures.join(", ")}`,
+					});
+				}
+			},
+			// Does the new password match the old one?
 			async (
 				request: FastifyRequest<RouteTypes>,
 				reply: FastifyReply,
@@ -335,8 +369,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				// Asking for the email they already have changes nothing, so it needs no emailer
 				if (
 					request.body.email &&
-					request.body.email.toLowerCase() !==
-						user.email.toLowerCase() &&
+					request.body.email !== normalizeInput(user.email) &&
 					!core.emailer.active
 				) {
 					// Can we even try to update their email?
@@ -394,11 +427,11 @@ function route(fastify: FastifyInstance, core: Core) {
 
 			// Asking for what they already have is a no-op rather than a failure
 			const username =
-				body.username?.toLowerCase() === auth.username.toLowerCase()
+				body.username === normalizeInput(auth.username)
 					? undefined
 					: body.username;
 			const email =
-				body.email?.toLowerCase() === auth.email.toLowerCase()
+				body.email === normalizeInput(auth.email)
 					? undefined
 					: body.email;
 
