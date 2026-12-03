@@ -7,6 +7,7 @@ import {
 	uploadExtension,
 	uploadName,
 } from "../../../Structures/Utilities/upload-types.js";
+import { isExecutableExtension } from "../../../security/files.js";
 import { testMirrorURL } from "../../../security/url-safety.js";
 
 const path = "/file";
@@ -117,6 +118,16 @@ function route(fastify: FastifyInstance, core: Core) {
 					.send({
 						code: core.Utils.foldCodes.securityError,
 						message: "Unsupported file extension",
+					});
+			}
+
+			if (isExecutableExtension(ext)) {
+				file.file.resume();
+				return reply
+					.status(request.server.codes.unprocessableContent)
+					.send({
+						code: request.server.utils.foldCodes.securityError,
+						message: "Executable files aren't allowed",
 					});
 			}
 

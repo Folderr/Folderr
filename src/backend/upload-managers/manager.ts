@@ -23,9 +23,9 @@ export type UploadReturnType =
 	| {
 			status: "security violation";
 			details:
-				| "executable disallowed"
-				| "unsupported extension"
-				| "mime mismatch";
+				| "mime mismatch"
+				| "extension rejected"
+				| "executable disallowed";
 	  };
 
 export type UploadContext = {

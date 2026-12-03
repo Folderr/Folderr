@@ -9,7 +9,7 @@ import {
 	routeType,
 	uploadName,
 } from "../Structures/Utilities/upload-types";
-import { checkUploadType, isExecutableExtension } from "../security/files";
+import { checkUploadType } from "../security/files";
 import type {
 	StoredData,
 	UploadContext,
@@ -46,24 +46,18 @@ export class LocalUploadManager extends UploadManager {
 		stream: UploadSource,
 		ctx: UploadContext,
 	): Promise<UploadReturnType> {
-		// Nothing has been read yet, so drain the stream to let the request finish
-		if (!this.isUsableExtension(extension)) {
+		let filepath: string;
+		// Safety net: Checking if the extension is proper will catch this beforehand
+		try {
+			filepath = this.uploadPath(id, extension);
+		} catch {
 			stream.resume();
 			return {
 				status: "security violation",
-				details: "unsupported extension",
+				details: "extension rejected",
 			};
 		}
 
-		if (isExecutableExtension(extension)) {
-			stream.resume();
-			return {
-				status: "security violation",
-				details: "executable disallowed",
-			};
-		}
-
-		const filepath = this.uploadPath(id, extension);
 		let writeError: unknown;
 		const destination = createWriteStream(filepath, {
 			mode: this.#MODE_FILES,
@@ -171,7 +165,9 @@ export class LocalUploadManager extends UploadManager {
 	 */
 	private uploadPath(id: string, extension: string): string {
 		if (!this.isUsableExtension(extension)) {
-			throw new Error(`Refusing unsafe upload extension for ${id}`);
+			throw new Error(
+				`FLDRR_UNSAFE_EXT: Refusing unsafe upload extension for ${id}`,
+			);
 		}
 
 		return join(this.#FILES_DIR, uploadName(id, extension));
