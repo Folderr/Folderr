@@ -25,7 +25,13 @@ export async function startFolderr(): Promise<void> {
 			process.exit(0);
 		} else {
 			core.logger.error(error, "Database initialization failed");
-			Sentry.captureException(error);
+			Sentry.withScope((scope) => {
+				scope.setTags({
+					bootstrap: "true",
+					failure: "database",
+				});
+				scope.captureException(error);
+			});
 			core.shutdownServer(
 				"startup-handler/startFolderr",
 				error instanceof Error ? error.message : String(error),
@@ -39,7 +45,13 @@ export async function startFolderr(): Promise<void> {
 		await core.initStorage();
 	} catch (error: unknown) {
 		core.logger.error(error, "Storage layer initialization failed");
-		Sentry.captureException(error);
+		Sentry.withScope((scope) => {
+			scope.setTags({
+				bootstrap: true,
+				failure: "storage",
+			});
+			scope.captureException(error);
+		});
 		core.shutdownServer(
 			"startup-handler/startFolderr",
 			error instanceof Error ? error.message : String(error),
@@ -54,7 +66,13 @@ export async function startFolderr(): Promise<void> {
 		await core.registerServerPlugins();
 	} catch (error: unknown) {
 		core.logger.error(error, "Plugin registration failed");
-		Sentry.captureException(error);
+		Sentry.withScope((scope) => {
+			scope.setTags({
+				bootstrap: true,
+				failure: "plugins",
+			});
+			scope.captureException(error);
+		});
 		core.shutdownServer(
 			"startup-handler/startFolderr",
 			error instanceof Error ? error.message : String(error),
@@ -93,7 +111,13 @@ export async function startFolderr(): Promise<void> {
 			core.logger.error(error);
 			core.logger.debug(error.stack);
 
-			Sentry.captureException(error);
+			Sentry.withScope((scope) => {
+				scope.setTags({
+					bootstrap: true,
+					failure: "listen",
+				});
+				scope.captureException(error);
+			});
 		}
 	}
 }
