@@ -29,7 +29,6 @@ import type { Core } from "../../internals.js";
 import type { Upload } from "../Database/db-class.js";
 import type { FoldCodesI } from "./fold-codes.js";
 import { FoldCodes } from "./fold-codes.js";
-import { removeUpload, uploadPath } from "./upload-types.js";
 
 type ApiResponse = {
 	message: {
@@ -295,7 +294,7 @@ class Utils {
 		if (!file) return undefined;
 
 		// Throws if it fails; the record stays marked so the sweep can retry
-		await removeUpload(uploadPath(id, file.ext));
+		await this.#core.storage.removeUpload(id, file.ext);
 
 		// False only if something else (the sweep, the account deleter) dropped the record first,
 		// which is the same outcome

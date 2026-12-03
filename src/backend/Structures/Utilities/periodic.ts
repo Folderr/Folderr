@@ -1,7 +1,7 @@
 import { setImmediate as yieldToRequests } from "node:timers/promises";
+import type { UploadManager } from "../../upload-managers/manager.js";
 import type DBClass from "../Database/db-class.js";
 import logger from "../logger.js";
-import { removeUpload, uploadPath } from "./upload-types.js";
 
 export async function tokenPurger(db: DBClass): Promise<void> {
 	const purge = async () => {
@@ -37,7 +37,7 @@ const SWEEP_BATCH = 8;
  * Each pass reads one page and tries each file once, so a file that keeps failing is retried
  * next hour instead of in a loop. Every step is safe to repeat, so racing a delete request is fine.
  */
-export function markedFileSweeper(db: DBClass): void {
+export function markedFileSweeper(db: DBClass, storage: UploadManager): void {
 	let running = false;
 	const sweep = async () => {
 		if (running) return;
@@ -48,7 +48,7 @@ export function markedFileSweeper(db: DBClass): void {
 			for (let i = 0; i < files.length; i += SWEEP_BATCH) {
 				const results = await Promise.allSettled(
 					files.slice(i, i + SWEEP_BATCH).map(async (file) => {
-						await removeUpload(uploadPath(file.id, file.ext));
+						await storage.removeUpload(file.id, file.ext);
 						await db.purgeFile({ id: file.id });
 					}),
 				);

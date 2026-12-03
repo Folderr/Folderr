@@ -35,6 +35,19 @@ export async function startFolderr(): Promise<void> {
 		}
 	}
 
+	try {
+		await core.initStorage();
+	} catch (error: unknown) {
+		core.logger.error(error, "Storage layer initialization failed");
+		Sentry.captureException(error);
+		core.shutdownServer(
+			"startup-handler/startFolderr",
+			error instanceof Error ? error.message : String(error),
+			1,
+		);
+		return;
+	}
+
 	await tokenPurger(core.db);
 
 	try {
@@ -64,7 +77,7 @@ export async function startFolderr(): Promise<void> {
 		Sentry.captureException(error);
 	});
 	// Uploads whose delete didn't finish; doesn't wait for the first sweep
-	markedFileSweeper(core.db);
+	markedFileSweeper(core.db, core.storage);
 
 	try {
 		const listened = await core.listen();

@@ -22,9 +22,9 @@
 import { EventEmitter } from "node:events";
 import { setImmediate as yieldToRequests } from "node:timers/promises";
 import * as Sentry from "@sentry/node";
+import type { UploadManager } from "../../upload-managers/manager.js";
 import type DB from "../Database/db-class.js";
 import logger from "../logger.js";
-import { removeUpload, uploadPath } from "./upload-types.js";
 
 // Upload records read from the database at a time
 const PAGE_SIZE = 500;
@@ -45,14 +45,17 @@ export default class DbQueue extends EventEmitter {
 
 	readonly #queue: Set<string>;
 
+	readonly #storage: UploadManager;
+
 	#stopping: boolean;
 
-	constructor(db: DB) {
+	constructor(db: DB, storage: UploadManager) {
 		super();
 		this.onGoing = false;
 		this.#db = db;
 		this.#queue = new Set();
 		this.#stopping = false;
+		this.#storage = storage;
 	}
 
 	/**
@@ -131,7 +134,7 @@ export default class DbQueue extends EventEmitter {
 				const results = await Promise.allSettled(
 					batch.map(async (file) => {
 						// Already gone from disk is as good as deleted; removeUpload ignores it
-						await removeUpload(uploadPath(file.id, file.ext));
+						await this.#storage.removeUpload(file.id, file.ext);
 						return file.id;
 					}),
 				);
