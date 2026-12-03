@@ -1,10 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../internals.js";
 import type { NeoRoute } from "../Structures/neo-route.js";
-import {
-	parseUploadName,
-	sendUpload,
-} from "../Structures/Utilities/upload-types.js";
+import { parseUploadName } from "../Structures/Utilities/upload-types.js";
 
 // The /f, /i and /v prefixes all serve any upload; links use the one that suits
 // the file's type, but it's only cosmetic
@@ -44,7 +41,12 @@ function route(fastify: FastifyInstance, core: Core) {
 			return reply;
 		}
 
-		return sendUpload(reply, upload);
+		return core.storage.sendUpload(
+			upload.id,
+			upload.ext,
+			upload.contentType,
+			reply,
+		);
 	};
 
 	for (const url of path) {
