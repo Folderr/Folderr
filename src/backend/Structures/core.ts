@@ -41,6 +41,8 @@ const version = pkg.version;
 import fastifySwagger from "@fastify/swagger";
 // Security
 import SecureCorePlugin from "../security/plugin.js";
+import type { UploadManager } from "../upload-managers/manager";
+import PickStorage from "../upload-managers/pick";
 import type DBClass from "./Database/db-class";
 import type { LoggerLevels } from "./logger.js";
 // Other utilities
@@ -75,6 +77,7 @@ declare module "fastify" {
 		db: DBClass;
 		reportError: ReportError;
 		setRouteFailed: (route: string) => void;
+		storage: UploadManager;
 	}
 }
 
@@ -99,6 +102,8 @@ export default class Core {
 	public readonly db: DBClass;
 
 	public app: FastifyInstance;
+
+	public readonly storage: UploadManager;
 
 	public readonly config: Config["server"];
 
@@ -184,6 +189,9 @@ export default class Core {
 			loggerInstance: this.logger as FastifyBaseLogger,
 		});
 		this.app.decorate("codes", StatusCodes);
+		// Pick storage engine
+		this.storage = PickStorage(this.config);
+		this.app.decorate("storage", this.storage);
 
 		// Init db
 		this.db = pickdb(this.#dbConfig); // Time to abuse Node. :)
@@ -214,7 +222,7 @@ export default class Core {
 		this.app.decorate("got", this.got);
 
 		// User Account Deleter. Runs in this process, pausing between batches so requests aren't held up
-		this.#deleter = new DelQueue(this.db);
+		this.#deleter = new DelQueue(this.db, this.storage);
 
 		this.app.addContentTypeParser(
 			"text/plain",
@@ -599,6 +607,12 @@ export default class Core {
 		this.logger.debug("Init DB");
 		// Again, neglecting this potential error to handle elsewhere
 		return this.db.init(this.#dbConfig);
+	}
+
+	async initStorage(): Promise<void> {
+		this.logger.startup("Initializing storage layer");
+
+		return this.storage.init();
 	}
 
 	/**

@@ -25,7 +25,10 @@ export async function startFolderr(): Promise<void> {
 			process.exit(0);
 		} else {
 			core.logger.error(error, "Database initialization failed");
-			Sentry.captureException(error);
+			Sentry.withScope((scope) => {
+				scope.setTag("bootstrapFailure", "database");
+				scope.captureException(error);
+			});
 			core.shutdownServer(
 				"startup-handler/startFolderr",
 				error instanceof Error ? error.message : String(error),
@@ -35,13 +38,32 @@ export async function startFolderr(): Promise<void> {
 		}
 	}
 
+	try {
+		await core.initStorage();
+	} catch (error: unknown) {
+		core.logger.error(error, "Storage layer initialization failed");
+		Sentry.withScope((scope) => {
+			scope.setTag("bootstrapFailure", "storage");
+			scope.captureException(error);
+		});
+		core.shutdownServer(
+			"startup-handler/startFolderr",
+			error instanceof Error ? error.message : String(error),
+			1,
+		);
+		return;
+	}
+
 	await tokenPurger(core.db);
 
 	try {
 		await core.registerServerPlugins();
 	} catch (error: unknown) {
 		core.logger.error(error, "Plugin registration failed");
-		Sentry.captureException(error);
+		Sentry.withScope((scope) => {
+			scope.setTag("bootstrapFailure", "plugins");
+			scope.captureException(error);
+		});
 		core.shutdownServer(
 			"startup-handler/startFolderr",
 			error instanceof Error ? error.message : String(error),
@@ -61,10 +83,13 @@ export async function startFolderr(): Promise<void> {
 
 	void queuePendingDeletions(core).catch((error: unknown) => {
 		core.logger.error(error, "Could not re-queue pending deletions");
-		Sentry.captureException(error);
+		Sentry.withScope((scope) => {
+			scope.setTag("bootstrapFailure", "re-queue");
+			scope.captureException(error);
+		});
 	});
 	// Uploads whose delete didn't finish; doesn't wait for the first sweep
-	markedFileSweeper(core.db);
+	markedFileSweeper(core.db, core.storage);
 
 	try {
 		const listened = await core.listen();
@@ -80,7 +105,10 @@ export async function startFolderr(): Promise<void> {
 			core.logger.error(error);
 			core.logger.debug(error.stack);
 
-			Sentry.captureException(error);
+			Sentry.withScope((scope) => {
+				scope.setTag("bootstrapFailure", "listen");
+				scope.captureException(error);
+			});
 		}
 	}
 }

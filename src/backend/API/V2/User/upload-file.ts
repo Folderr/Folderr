@@ -1,38 +1,17 @@
-import { createWriteStream } from "node:fs";
-import { rename } from "node:fs/promises";
-import { pipeline } from "node:stream";
-import { promisify } from "node:util";
 import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { fileTypeFromFile } from "file-type";
 import type { Core } from "../../../internals.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 import {
 	MAX_UPLOAD_LABEL,
-	readStart,
-	removeUpload,
-	routeType,
 	uploadExtension,
 	uploadName,
-	uploadPath,
 } from "../../../Structures/Utilities/upload-types.js";
-import {
-	checkUploadType,
-	isExecutableExtension,
-} from "../../../security/files.js";
+import { isExecutableExtension } from "../../../security/files.js";
 import { testMirrorURL } from "../../../security/url-safety.js";
-
-const pump = promisify(pipeline);
 
 const path = "/file";
 const method = "POST";
-
-// Cleanup shouldn't fail. If it does, report it without hiding the real response
-async function discard(target: string, request: FastifyRequest): Promise<void> {
-	await removeUpload(target).catch((error: unknown) => {
-		request.server.reportError(error, request);
-	});
-}
 
 function route(fastify: FastifyInstance, core: Core) {
 	fastify.route({
@@ -147,100 +126,56 @@ function route(fastify: FastifyInstance, core: Core) {
 				return reply
 					.status(request.server.codes.unprocessableContent)
 					.send({
-						code: core.Utils.foldCodes.securityError,
+						code: request.server.utils.foldCodes.securityError,
 						message: "Executable files aren't allowed",
 					});
 			}
 
 			const id = await core.Utils.genShortId();
-			const filePath = uploadPath(id, ext);
-			const stream = createWriteStream(filePath);
-			let writeError: unknown;
+			// Writes, checks what the file really is, and stores it under the extension its
+			// contents show (photo.jpeg -> .jpg). If save throws, the file is removed and the
+			// error comes back out unchanged, so the error handler still sees it.
+			const result = await core.storage.writeUpload(id, ext, file.file, {
+				report: (error) => request.server.reportError(error, request),
+				save: async (stored) => {
+					await core.db.makeFile(id, auth.id, {
+						contentType: stored.contentType,
+						ext: stored.extension,
+					});
+				},
+			});
 
-			stream.once("error", (error) => (writeError = error));
-
-			try {
-				await pump(file.file, stream);
-			} catch (error: unknown) {
-				await discard(filePath, request);
-				if (
-					error instanceof
-					core.app.multipartErrors.RequestFileTooLargeError
-				) {
-					return reply
-						.status(request.server.codes.contentTooLarge)
-						.send({
-							code: core.Utils.foldCodes.fileSizeLimit,
-							message: `File is too large. The maximum size is ${MAX_UPLOAD_LABEL}`,
-						});
-				}
-				// Couldn't write the full file to the stream... damn
-				if (writeError) {
-					throw writeError;
-				}
-
-				return reply.status(request.server.codes.badReq).send({
-					code: request.server.utils.foldCodes.fileParserError,
-					message:
-						"File failed to be parsed! Was the file correct? Was the request aborted?",
-				});
-			}
-
-			if (file.file.truncated) {
-				await discard(filePath, request);
-				return reply.status(request.server.codes.contentTooLarge).send({
+			const tooLarge = () =>
+				reply.status(request.server.codes.contentTooLarge).send({
 					code: core.Utils.foldCodes.fileSizeLimit,
 					message: `File is too large. The maximum size is ${MAX_UPLOAD_LABEL}`,
 				});
-			}
-
-			// Check what the saved file really is from its first bytes
-			const detected = await fileTypeFromFile(filePath).catch(
-				() => undefined,
-			);
-			const checked = checkUploadType(
-				ext,
-				await readStart(filePath, 2),
-				detected,
-			);
-			if (!checked.ok) {
-				await discard(filePath, request);
-				return reply
+			const refused = (code: number, message: string) =>
+				reply
 					.status(request.server.codes.unprocessableContent)
-					.send(
-						checked.reason === "executable"
-							? {
-									code: core.Utils.foldCodes.securityError,
-									message: "Executable files aren't allowed",
-								}
-							: {
-									code: core.Utils.foldCodes.fileMimeError,
-									message:
-										"The file's contents don't match its extension",
-								},
+					.send({ code, message });
+
+			switch (result.status) {
+				case "bad request":
+					return reply.status(request.server.codes.badReq).send({
+						code: request.server.utils.foldCodes.fileParserError,
+						message:
+							"File failed to be parsed! Was the file correct? Was the request aborted?",
+					});
+				case "too large":
+					return tooLarge();
+				case "security violation":
+					if (result.details === "mime mismatch")
+						return refused(
+							request.server.utils.foldCodes.fileMimeError,
+							"The file's contents don't match its extension",
+						);
+					return refused(
+						request.server.utils.foldCodes.securityError,
+						result.details === "executable disallowed"
+							? "Executable files aren't allowed"
+							: "Unsupported file extension",
 					);
-			}
-
-			// Store it under the extension its contents show (photo.jpeg -> .jpg)
-			let storedPath = filePath;
-			if (checked.ext !== ext) {
-				storedPath = uploadPath(id, checked.ext);
-				await rename(filePath, storedPath);
-			}
-
-			const { contentType } = checked;
-			// Only picks the link's /f, /i or /v prefix; any of them serves the file
-			const type = routeType(contentType);
-
-			try {
-				await core.db.makeFile(id, auth.id, {
-					contentType,
-					ext: checked.ext,
-				});
-			} catch (error: unknown) {
-				// Without a record the link would never work, so don't keep the file
-				await discard(storedPath, request);
-				throw error;
 			}
 
 			const responseURL = request.headers.responseurl;
@@ -250,9 +185,11 @@ function route(fastify: FastifyInstance, core: Core) {
 				(await testMirrorURL(fastify.got, responseURL))
 					? responseURL
 					: await core.Utils.determineHomeURL(request);
+			// The type only picks the link's /f, /i or /v prefix; any of them serves the file
+			const { type, extension } = result.data;
 			return reply
 				.status(request.server.codes.ok)
-				.send(`${base}/${type[0]}/${uploadName(id, checked.ext)}`);
+				.send(`${base}/${type[0]}/${uploadName(id, extension)}`);
 		},
 	});
 	fastify.log.info(`Initialized POST User Upload at ${path}`);
