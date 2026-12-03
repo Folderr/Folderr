@@ -63,6 +63,7 @@ function route(fastify: FastifyInstance, core: Core) {
 									username: "aervy",
 									email: "aervy@example.com",
 									files: 120,
+									filesMarkedForDeletion: 2,
 									links: 14,
 									id: "01JB8Z6Q3K4M9T2V7XWYH5N0RC",
 									createdAt: 1730073600000,
@@ -72,6 +73,7 @@ function route(fastify: FastifyInstance, core: Core) {
 									username: "jamie",
 									email: "jamie@example.com",
 									files: 3,
+									filesMarkedForDeletion: 0,
 									links: 0,
 									id: "01JB8Z7D2F5H8K1M4P6R9T3VWX",
 									createdAt: 1729987200000,
@@ -91,6 +93,7 @@ function route(fastify: FastifyInstance, core: Core) {
 									username: { type: "string" },
 									email: { type: "string" },
 									files: { type: "number" }, // Statistic / Count
+									filesMarkedForDeletion: { type: "number" }, // Waiting to be removed from disk
 									links: { type: "number" }, // Stat / Count
 									id: { type: "string" }, // ULID
 									createdAt: { type: "number" },
@@ -137,6 +140,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				username: string;
 				email: string;
 				files: number;
+				filesMarkedForDeletion: number;
 				links: number;
 				id: string;
 				createdAt: Date; // Fastify will convert this
@@ -145,6 +149,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				username: user.username,
 				email: user.email,
 				files: user.files,
+				filesMarkedForDeletion: user.filesMarkedForDeletion,
 				links: user.links,
 				id: user.id,
 				createdAt: user.createdAt,

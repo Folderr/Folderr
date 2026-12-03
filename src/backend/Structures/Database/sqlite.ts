@@ -6,8 +6,10 @@ import {
 	desc,
 	eq,
 	inArray,
+	isNull,
 	lt,
 	ne,
+	or,
 	type SQL,
 	sql,
 } from "drizzle-orm";
@@ -22,7 +24,6 @@ import { TOKEN_EXPIRY_DAYS } from "../constants/database.js";
 import { ENUMS } from "../constants/index.js";
 import { WARNING_TITLE } from "../constants/notifications.js";
 import logger from "../logger.js";
-import { removeUpload, uploadPath } from "../Utilities/upload-types.js";
 import type {
 	Ban,
 	ContentCounts,
@@ -178,6 +179,9 @@ function fileWhere(filter: FileFilter): SQL | undefined {
 		eq(tables.files.id, filter.id),
 		filter.owner ? eq(tables.files.owner, filter.owner) : undefined,
 		filter.ext !== undefined ? eq(tables.files.ext, filter.ext) : undefined,
+		filter.markedForDeletion !== undefined
+			? eq(tables.files.markedForDeletion, filter.markedForDeletion)
+			: undefined,
 	);
 }
 
@@ -379,25 +383,40 @@ export default class SQLiteDB extends DBClass {
 	}
 
 	async statistics(): Promise<Statistics> {
-		const [users, files, links, bannedEmails] = await Promise.all([
-			this.#db.$count(tables.users),
-			this.#db.$count(tables.files),
-			this.#db.$count(tables.links),
-			this.#db.$count(tables.bans),
-		]);
+		const [users, files, links, bannedEmails, filesMarkedForDeletion] =
+			await Promise.all([
+				this.#db.$count(tables.users),
+				this.#db.$count(
+					tables.files,
+					eq(tables.files.markedForDeletion, false),
+				),
+				this.#db.$count(tables.links),
+				this.#db.$count(tables.bans),
+				this.#db.$count(
+					tables.files,
+					eq(tables.files.markedForDeletion, true),
+				),
+			]);
 		return {
 			users,
 			files,
 			links,
 			bannedEmails,
 			whitelistedEmails: 0,
+			filesMarkedForDeletion,
 		};
 	}
 
 	/* --- USER RELATED METHODS --- */
 	async countContent(userId: string): Promise<ContentCounts> {
 		const [files, links] = await Promise.all([
-			this.#db.$count(tables.files, eq(tables.files.owner, userId)),
+			this.#db.$count(
+				tables.files,
+				and(
+					eq(tables.files.owner, userId),
+					eq(tables.files.markedForDeletion, false),
+				),
+			),
 			this.#db.$count(tables.links, eq(tables.links.owner, userId)),
 		]);
 		return { files, links };
@@ -428,6 +447,14 @@ export default class SQLiteDB extends DBClass {
 		return row ? toUser(row) : undefined;
 	}
 
+	async findUsersMarkedForDeletion(): Promise<User["id"][]> {
+		const rows = await this.#db
+			.select({ id: tables.users.id })
+			.from(tables.users)
+			.where(eq(tables.users.markedForDeletion, true));
+
+		return rows.map((user) => user.id);
+	}
 	async isUsernameTaken(username: string): Promise<boolean> {
 		const [[user], [signup]] = await Promise.all([
 			this.#db
@@ -483,7 +510,18 @@ export default class SQLiteDB extends DBClass {
 				files: (users: typeof tables.users) =>
 					this.#db.$count(
 						tables.files,
-						eq(tables.files.owner, users.id),
+						and(
+							eq(tables.files.owner, users.id),
+							eq(tables.files.markedForDeletion, false),
+						),
+					),
+				filesMarkedForDeletion: (users: typeof tables.users) =>
+					this.#db.$count(
+						tables.files,
+						and(
+							eq(tables.files.owner, users.id),
+							eq(tables.files.markedForDeletion, true),
+						),
 					),
 				links: (users: typeof tables.users) =>
 					this.#db.$count(
@@ -495,6 +533,7 @@ export default class SQLiteDB extends DBClass {
 		return (reverse ? rows.reverse() : rows).map((user) => ({
 			...toUser(user),
 			files: user.files,
+			filesMarkedForDeletion: user.filesMarkedForDeletion,
 			links: user.links,
 		})); // Still need to transform until the definition of a user is changed
 	}
@@ -695,13 +734,19 @@ export default class SQLiteDB extends DBClass {
 	}
 
 	async markUserForDeletion(id: string): Promise<boolean> {
-		const update = await this.#db
-			.update(tables.users)
-			.set({ markedForDeletion: true })
-			.where(eq(tables.users.id, id))
-			.returning();
+		return await this.#db.transaction(async (tx) => {
+			const user = await tx
+				.update(tables.users)
+				.set({ markedForDeletion: true })
+				.where(eq(tables.users.id, id))
+				.returning();
+			await tx
+				.update(tables.files)
+				.set({ markedForDeletion: true })
+				.where(eq(tables.files.owner, id));
 
-		return update.length > 0;
+			return user.length === 1;
+		});
 	}
 
 	async purgeUser(id: string): Promise<{ account: boolean }> {
@@ -864,11 +909,16 @@ export default class SQLiteDB extends DBClass {
 		return file;
 	}
 
-	async listFiles(owner: string, page: PageOptions): Promise<Upload[]> {
+	async listFiles(
+		owner: string,
+		page: PageOptions,
+		includeMarked?: boolean,
+	): Promise<Upload[]> {
 		const { where, orderBy, limit, reverse } = toSQLPage(page);
 		const rows = await this.#db.query.files.findMany({
 			where: {
 				owner,
+				...(includeMarked ? {} : { markedForDeletion: false }),
 				...where,
 			},
 			orderBy,
@@ -895,28 +945,43 @@ export default class SQLiteDB extends DBClass {
 		return file;
 	}
 
-	async purgeFile(filter: FileFilter): Promise<boolean> {
-		// TODO: Ensure no file is orphaned without a record
-		// ATOMICITY: Check for records without an owner at startup
-		// - Check for files without a record at startup
-		// - Clear users marked for deletion at startup
+	async findFileAndMarkDeleted(
+		filter: FileFilter,
+	): Promise<Upload | undefined> {
 		const [file] = await this.#db
-			.delete(tables.files)
+			.update(tables.files)
+			.set({ markedForDeletion: true })
 			.where(fileWhere(filter))
-			.returning(); // May want to simply mark as deleted
-		if (!file) return false;
-		const path = uploadPath(file.id, file.ext);
-		try {
-			await removeUpload(path);
-		} catch (error: unknown) {
-			logger.error(
-				new Error(`Database could not delete file ${path}`, {
-					cause: error,
-				}),
-			);
-		}
+			.returning();
+		return file;
+	}
 
-		return true; // The record is gone; the file may still be on disk if removing it failed (logged above)
+	async listMarkedFiles(limit: number): Promise<Upload[]> {
+		const rows = await this.#db
+			.select({ file: tables.files })
+			.from(tables.files)
+			.leftJoin(tables.users, eq(tables.files.owner, tables.users.id))
+			.where(
+				and(
+					eq(tables.files.markedForDeletion, true),
+					// The account deleter handles files of accounts being deleted
+					or(
+						isNull(tables.users.id),
+						eq(tables.users.markedForDeletion, false),
+					),
+				),
+			)
+			.limit(limit);
+		return rows.map((row) => row.file);
+	}
+
+	async purgeFile(filter: FileFilter): Promise<boolean> {
+		// The guard goes last so a caller's filter can't override it
+		const file = await this.#db
+			.delete(tables.files)
+			.where(fileWhere({ ...filter, markedForDeletion: true }))
+			.returning({ id: tables.files.id });
+		return file.length === 1;
 	}
 
 	async purgeFilesByIds(owner: string, ids: string[]): Promise<number> {

@@ -36,6 +36,7 @@ function route(fastify: FastifyInstance, core: Core) {
 								links: 256,
 								bannedEmails: 3,
 								whitelistedEmails: 0,
+								filesMarkedForDeletion: 2,
 							},
 						},
 					],
@@ -49,6 +50,8 @@ function route(fastify: FastifyInstance, core: Core) {
 								links: { type: "number" },
 								bannedEmails: { type: "number" },
 								whitelistedEmails: { type: "number" },
+								// Uploads waiting to be removed from disk, not counted in files
+								filesMarkedForDeletion: { type: "number" },
 							},
 						},
 						code: { type: "number" },

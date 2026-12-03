@@ -149,6 +149,7 @@ export const files = sqliteTable(
 			.$defaultFn(() => new Date()),
 		contentType: text().notNull(), // The type of content
 		ext: text().notNull(), // Content extension
+		markedForDeletion: int({ mode: "boolean" }).notNull().default(false),
 	},
 	(table) => [index("files_paging_idx").on(table.owner, table.createdAt)],
 );

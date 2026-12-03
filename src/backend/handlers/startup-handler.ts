@@ -1,7 +1,11 @@
 import * as Sentry from "@sentry/node";
 import process from "process"; // Shut.
 import Core from "../Structures/core.js";
-import { tokenPurger } from "../Structures/Utilities/periodic.js";
+import {
+	markedFileSweeper,
+	tokenPurger,
+} from "../Structures/Utilities/periodic.js";
+import { queuePendingDeletions } from "../Structures/Utilities/startup.js";
 
 export async function startFolderr(): Promise<void> {
 	console.time("Startup");
@@ -54,6 +58,13 @@ export async function startFolderr(): Promise<void> {
 	core.logRouteCount();
 
 	await core.initFrontend();
+
+	void queuePendingDeletions(core).catch((error: unknown) => {
+		core.logger.error(error, "Could not re-queue pending deletions");
+		Sentry.captureException(error);
+	});
+	// Uploads whose delete didn't finish; doesn't wait for the first sweep
+	markedFileSweeper(core.db);
 
 	try {
 		const listened = await core.listen();

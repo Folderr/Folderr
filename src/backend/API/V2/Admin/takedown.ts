@@ -64,10 +64,9 @@ async function takedownFile(
 	request: TakedownRequest,
 	admin: User,
 ): Promise<TakedownResult> {
-	// Look the file up first; purgeFile only says whether it removed anything
-	const del = await core.db.findFile({ id });
-	// purgeFile removes the record and the file on disk
-	if (!del || !(await core.db.purgeFile({ id }))) {
+	// Delete the file atomically
+	const del = await core.Utils.purgeFileAtomically(id);
+	if (!del) {
 		return {
 			httpCode: core.codes.notFound,
 			msg: {

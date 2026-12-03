@@ -61,7 +61,11 @@ export interface ContentCounts {
 }
 
 /** A user with their content counts, as the admin user list shows them */
-export type UserWithCounts = User & ContentCounts;
+export type UserWithCounts = User &
+	ContentCounts & {
+		/** Uploads waiting to be removed from disk, not counted in files */
+		filesMarkedForDeletion: number;
+	};
 
 export interface Ban {
 	email: string;
@@ -101,6 +105,7 @@ export interface Statistics {
 	links: number;
 	bannedEmails: number;
 	whitelistedEmails: number;
+	filesMarkedForDeletion: number;
 }
 
 export interface Upload {
@@ -111,6 +116,8 @@ export interface Upload {
 	contentType: string;
 	/** The extension it's stored and linked under; empty when it has none */
 	ext: string;
+	/** Whether or not the file is set to be deleted */
+	markedForDeletion: boolean;
 }
 
 /**
@@ -136,7 +143,12 @@ export interface PageOptions {
 }
 
 /** An upload is always found by its ID; owner and ext narrow it, e.g. to a user's own file */
-export type FileFilter = { id: string; owner?: string; ext?: string };
+export type FileFilter = {
+	id: string;
+	owner?: string;
+	ext?: string;
+	markedForDeletion?: boolean;
+};
 
 /** A short link is always found by its ID; owner narrows it to a user's own link */
 export type LinkFilter = { id: string; owner?: string };
@@ -260,6 +272,12 @@ export class DBClass {
 	async findUser(filter: UserFilter): Promise<User | undefined> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method findUser is not implemented!",
+		);
+	}
+
+	async findUsersMarkedForDeletion(): Promise<User["id"][]> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method findUsersMarkedForDeletion is not implemented!",
 		);
 	}
 
@@ -464,9 +482,35 @@ export class DBClass {
 	}
 
 	/**
+	 * @desc Marks an upload for deletion, hiding it from its owner and from being served.
+	 * Pass markedForDeletion: false in the filter to claim it: only one caller gets it back
+	 * @returns The marked upload, or undefined if nothing matched
+	 */
+	async findFileAndMarkDeleted(
+		filter: FileFilter,
+	): Promise<Upload | undefined> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method findFileAndMarkDeleted is not implemented!",
+		);
+	}
+
+	/**
+	 * @desc Uploads marked for deletion whose account isn't being deleted (or is gone), for the sweep to finish
+	 */
+	async listMarkedFiles(limit: number): Promise<Upload[]> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method listMarkedFiles is not implemented!",
+		);
+	}
+
+	/**
 	 * @desc One page of a user's uploads by upload time
 	 */
-	async listFiles(owner: string, page: PageOptions): Promise<Upload[]> {
+	async listFiles(
+		owner: string,
+		page: PageOptions,
+		includeMarked?: boolean,
+	): Promise<Upload[]> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method listFiles is not implemented!",
 		);
@@ -483,8 +527,8 @@ export class DBClass {
 	}
 
 	/**
-	 * Deletes a file from the database and the disk.
-	 * If deleting files en masse, use db.purgeFilesByIds
+	 * Deletes an upload's record, only if it's marked for deletion. Never touches the disk:
+	 * use Utils.purgeFileAtomically to delete an upload, or db.purgeFilesByIds en masse
 	 * @param filter What file to remove
 	 * @returns Whether or not the file was deleted
 	 */

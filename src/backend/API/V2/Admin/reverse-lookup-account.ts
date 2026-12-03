@@ -66,6 +66,7 @@ function route(fastify: FastifyInstance, core: Core) {
 								id: { type: "string" },
 								username: { type: "string" },
 								createdAt: { type: "number" },
+								contentMarkedForDeletion: { type: "boolean" },
 							},
 						},
 						code: { type: "number" },
@@ -113,6 +114,10 @@ function route(fastify: FastifyInstance, core: Core) {
 					id: user.id,
 					username: user.username,
 					createdAt: user.createdAt.getTime(),
+					contentMarkedForDeletion:
+						"markedForDeletion" in out
+							? out.markedForDeletion
+							: undefined,
 				},
 			});
 		},

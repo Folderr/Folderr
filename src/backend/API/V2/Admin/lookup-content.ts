@@ -80,6 +80,7 @@ function route(fastify: FastifyInstance, core: Core) {
 								// Files only
 								contentType: { type: "string" },
 								ext: { type: "string" },
+								markedForDeletion: { type: "boolean" },
 								// Links only
 								link: { type: "string" },
 							},

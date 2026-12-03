@@ -57,19 +57,17 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			const file = await core.db.findFile({
-				owner: auth.id,
-				id: request.params.id,
-			});
+			// Find the file and delete it atomically
+			const file = await request.server.utils.purgeFileAtomically(
+				request.params.id,
+				auth.id,
+			);
 			if (!file) {
 				return reply.status(core.codes.notFound).send({
 					code: core.Utils.foldCodes.dbNotFound,
 					message: "File not found!",
 				});
 			}
-
-			// purgeFile removes the record and the file on disk
-			await core.db.purgeFile({ id: file.id, owner: auth.id });
 			return reply
 				.status(core.codes.ok)
 				.send({ code: core.codes.ok, message: "OK" });

@@ -26,8 +26,10 @@ import type { FastifyRequest } from "fastify";
 import * as ulid from "ulidx";
 import { promisify } from "util";
 import type { Core } from "../../internals.js";
+import type { Upload } from "../Database/db-class.js";
 import type { FoldCodesI } from "./fold-codes.js";
 import { FoldCodes } from "./fold-codes.js";
+import { removeUpload, uploadPath } from "./upload-types.js";
 
 type ApiResponse = {
 	message: {
@@ -273,6 +275,32 @@ class Utils {
 		} catch {
 			return false;
 		}
+	}
+
+	/**
+	 * Deletes an upload: marks its record, removes the file from disk, then drops the record.
+	 * A failure part way leaves the record marked (hidden, never served) for the sweep to finish.
+	 * @returns The deleted upload, or undefined if there was none (or another delete claimed it first)
+	 */
+	async purgeFileAtomically(
+		id: string,
+		owner?: string,
+	): Promise<Upload | undefined> {
+		// Only one delete can claim a file, so two at once can't both act on it
+		const file = await this.#core.db.findFileAndMarkDeleted({
+			id,
+			owner,
+			markedForDeletion: false,
+		});
+		if (!file) return undefined;
+
+		// Throws if it fails; the record stays marked so the sweep can retry
+		await removeUpload(uploadPath(id, file.ext));
+
+		// False only if something else (the sweep, the account deleter) dropped the record first,
+		// which is the same outcome
+		await this.#core.db.purgeFile({ id, owner });
+		return file;
 	}
 }
 

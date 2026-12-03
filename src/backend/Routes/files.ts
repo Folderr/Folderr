@@ -27,7 +27,11 @@ function route(fastify: FastifyInstance, core: Core) {
 	) => {
 		// The link names the file as <id>.<ext>, or just <id> when it has no extension
 		const { id, ext } = parseUploadName(request.params.id);
-		const upload = await core.db.findFile({ id, ext });
+		const upload = await core.db.findFile({
+			id,
+			ext,
+			markedForDeletion: false,
+		});
 		if (!upload) {
 			reply.callNotFound();
 			return reply;
