@@ -147,6 +147,8 @@ export class LocalUploadManager extends UploadManager {
 	}
 
 	async removeUpload(id: string, extension: string): Promise<void> {
+		// Never pass recursive: a path that turns out to be a directory should fail, not delete
+		// the tree. (rm's maxRetries only applies with recursive, so a locked file isn't retried.)
 		await rm(this.uploadPath(id, extension), { force: true });
 	}
 

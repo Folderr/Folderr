@@ -20,31 +20,20 @@
  */
 
 /**
- * How uploads are typed and served.
- * Uploading checks what a file really is and rejects it when that disagrees with
- * its extension; serving decides, from the allowlist below, whether its type may
- * be shown inline.
+ * How uploads are named and typed: size limits, extensions, link names and which
+ * link route an upload is served from. Storing, deleting and sending the files
+ * themselves is up to the upload manager (src/backend/upload-managers/).
  */
 
 import type { FastifyReply } from "fastify";
-import { open, rm } from "fs/promises";
-import { join } from "path";
-import process from "process";
-import {
-	baseType,
-	EXTENSION,
-	isInline,
-	OCTET_STREAM,
-} from "../../security/files";
+import { open } from "fs/promises";
+import { baseType, EXTENSION, isInline } from "../../security/files";
 
 /** The largest upload accepted, in bytes */
 export const MAX_UPLOAD_BYTES = 10_000_000_000;
 
 /** The upload limit as people read it */
 export const MAX_UPLOAD_LABEL = `${MAX_UPLOAD_BYTES / 1_000_000_000} GB`;
-
-/** Where uploads are stored */
-export const FILES_DIR = join(process.cwd(), "Files");
 
 /**
  * The extension to store an upload under: lowercase, "" when the name has none
@@ -63,11 +52,6 @@ export function uploadExtension(filename: string): string | undefined {
 /** An upload's file and link name: "<id>.<ext>", or just "<id>" when it has no extension */
 export function uploadName(id: string, ext: string): string {
 	return ext ? `${id}.${ext}` : id;
-}
-
-/** Where an upload is stored on disk */
-export function uploadPath(id: string, ext: string): string {
-	return join(FILES_DIR, uploadName(id, ext));
 }
 
 /** Splits a link's last part back into the upload's ID and extension: "abc.png" -> abc, png */
@@ -94,15 +78,6 @@ export function routeType(contentType: string): "image" | "video" | "file" {
 	return "file";
 }
 
-/**
- * Deletes a stored upload. A file that is already gone is fine; any other failure is thrown.
- * Never pass recursive: a path that turns out to be a directory should fail, not delete the tree.
- * (rm's maxRetries only applies with recursive, so a locked file isn't retried.)
- */
-export async function removeUpload(path: string): Promise<void> {
-	await rm(path, { force: true });
-}
-
 /** The first bytes of a saved upload */
 export async function readStart(path: string, length: number): Promise<Buffer> {
 	const handle = await open(path, "r");
@@ -115,46 +90,7 @@ export async function readStart(path: string, length: number): Promise<Buffer> {
 	}
 }
 
-/**
- * Sends a stored upload. Only allowlisted types are shown inline; everything
- * else, SVG and HTML included, downloads. Files uploaded before contentType was
- * stored fall back to their extension.
- */
-export function sendUpload(
-	reply: FastifyReply,
-	upload: { id: string; ext: string; contentType: string },
-): FastifyReply {
-	const type = baseType(upload.contentType);
-	const inline = isInline(type);
-
-	let contentType = OCTET_STREAM;
-	if (inline) {
-		contentType =
-			type === "text/plain" ? "text/plain; charset=utf-8" : type;
-	}
-
-	return (
-		reply
-			.status(200)
-			.header("Content-Type", contentType)
-			.header(
-				"Content-Disposition",
-				inline
-					? "inline"
-					: `attachment; filename="${uploadName(upload.id, upload.ext)}"`,
-			)
-			.header("X-Content-Type-Options", "nosniff")
-			// sendFile takes a name relative to a root, not an absolute path.
-			// contentType: false keeps the Content-Type chosen above instead of guessing from the extension
-			.sendFile(uploadName(upload.id, upload.ext), FILES_DIR, {
-				contentType: false,
-				immutable: true,
-				maxAge: "3h",
-			})
-	);
-}
-
-/** Undo sendUpload's headers when we end up not sending the file */
+/** Undo UploadManager.sendUpload's headers when we end up not sending the file */
 export function clearUploadHeaders(reply: FastifyReply): void {
 	reply.removeHeader("content-type");
 	reply.removeHeader("content-disposition");
