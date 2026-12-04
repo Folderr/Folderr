@@ -13,16 +13,17 @@ import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import type { Config } from "../../handlers/config-handler.js";
 import { DatabaseError } from "./db-class.js";
-import * as schema from "./Schemas/SQLite/sqlite.js";
+import { authRelations } from "./Schemas/SQLite/auth.js";
+import { relations as folderrRelations } from "./Schemas/SQLite/sqlite.js";
 
-const { relations } = schema;
+const sqliteRelations = { ...folderrRelations, ...authRelations };
 
 export type SQLiteConnection = {
 	engine: "sqlite";
 	/** The URL it was opened with; init() only sets the file PRAGMAs for `file:` databases */
 	url: string;
 	client: Client;
-	db: LibSQLDatabase<typeof relations>;
+	db: LibSQLDatabase<typeof sqliteRelations>;
 };
 
 /** A connection to whichever database the config names. A union once there's more than SQLite */
@@ -61,7 +62,7 @@ function connectSQLite(config: Config["db"]): SQLiteConnection {
 		engine: "sqlite",
 		url,
 		client,
-		db: drizzle({ client, relations }),
+		db: drizzle({ client, relations: sqliteRelations }),
 	};
 }
 
