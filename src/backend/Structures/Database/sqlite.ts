@@ -1,4 +1,4 @@
-import { type Client, createClient, LibsqlError } from "@libsql/client";
+import { type Client, LibsqlError } from "@libsql/client";
 import {
 	and,
 	asc,
@@ -13,17 +13,15 @@ import {
 	type SQL,
 	sql,
 } from "drizzle-orm";
-import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
+import type { LibSQLDatabase } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { mkdir } from "fs/promises";
-import { dirname, join, resolve } from "path";
+import { join } from "path";
 import process from "process";
-import { fileURLToPath } from "url";
-import type { Config } from "../../handlers/config-handler.js";
 import { TOKEN_EXPIRY_DAYS } from "../constants/database.js";
 import { ENUMS } from "../constants/index.js";
 import { WARNING_TITLE } from "../constants/notifications.js";
 import logger from "../logger.js";
+import type { SQLiteConnection } from "./connection.js";
 import type {
 	Ban,
 	ContentCounts,
@@ -51,22 +49,6 @@ import {
 import * as schema from "./Schemas/SQLite/sqlite.js";
 
 const { relations, ...tables } = schema;
-
-/**
- * The folder a `file:` database lives in, or undefined for in-memory and remote databases.
- * Relative paths (`file:./db/folderr.sqlite`) resolve from the working directory, like libSQL does.
- * Absolute ones can be plain (`file:/var/lib/folderr.sqlite`, `file:C:/Folderr/folderr.sqlite`)
- * or full file URLs (`file:///var/lib/folderr.sqlite`)
- */
-function databaseFolder(url: string): string | undefined {
-	if (!url.startsWith("file:")) return undefined;
-	const path = url.slice("file:".length).split("?")[0];
-	if (path === "" || path === ":memory:") return undefined;
-	const file = path.startsWith("//")
-		? fileURLToPath(`file:${path}`)
-		: resolve(path);
-	return dirname(file);
-}
 
 function isDuplicateConstraintError(error: unknown): boolean {
 	const cause = error instanceof DrizzleQueryError ? error.cause : error;
@@ -186,28 +168,22 @@ function fileWhere(filter: FileFilter): SQL | undefined {
 }
 
 export default class SQLiteDB extends DBClass {
-	#client?: Client;
-	#database?: LibSQLDatabase<typeof relations>;
+	readonly #client: Client;
+	readonly #url: string;
+	readonly #db: LibSQLDatabase<typeof relations>;
 
-	constructor() {
+	/** The connection is already open (see connection.ts); init() migrates and checks it */
+	constructor(connection: SQLiteConnection) {
 		super();
+		this.#client = connection.client;
+		this.#url = connection.url;
+		this.#db = connection.db;
 		this.status = "offline";
 	}
 
-	async init(config: Config["db"]): Promise<void> {
-		const { url, authToken } = config;
+	async init(): Promise<void> {
 		try {
-			// SQLite creates the database file, but not the folder it goes in
-			const folder = databaseFolder(url);
-			if (folder) {
-				await mkdir(folder, { recursive: true });
-			}
-
-			// Initalize Drizzle. The client keeps a pool of connections, and a pragma only reaches the
-			// connection it ran on, so the busy timeout goes through the client: it applies to every
-			// connection, and waits up to 10s for a lock instead of failing with SQLITE_BUSY
-			this.#client = createClient({ url, authToken, timeout: 10_000 });
-			if (url.startsWith("file:")) {
+			if (this.#url.startsWith("file:")) {
 				// journal_mode is stored in the file, so every connection gets it. synchronous = FULL and
 				// foreign_keys = ON are already the defaults; they're set here to say they're relied on.
 				// WAL lets reads run during a write. FULL flushes every commit to disk (about 2ms each),
@@ -218,7 +194,6 @@ export default class SQLiteDB extends DBClass {
 					PRAGMA foreign_keys = ON;
 				`);
 			}
-			this.#database = drizzle({ client: this.#client, relations });
 			// Run migrations
 			const migrationsFolder =
 				process.env.NODE_ENV === "production"
@@ -249,12 +224,6 @@ export default class SQLiteDB extends DBClass {
 			logger.error(error);
 			process.exit(1);
 		}
-	}
-
-	get #db(): LibSQLDatabase<typeof relations> {
-		if (!this.#database)
-			throw new Error("SQLite Database used before init()");
-		return this.#database;
 	}
 
 	async addBan(email: string, id: string, reason: string): Promise<Ban> {
@@ -1184,7 +1153,7 @@ export default class SQLiteDB extends DBClass {
 
 	/* --- DATABASE RELATED METHODS --- */
 	async shutdown(): Promise<void> {
-		await this.#client?.execute("PRAGMA optimize");
-		return this.#client?.close(); // Closes the client. Should be done after http server end
+		await this.#client.execute("PRAGMA optimize");
+		return this.#client.close(); // Closes the client. Should be done after http server end
 	}
 }

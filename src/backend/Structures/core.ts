@@ -32,6 +32,7 @@ import pkg from "../../../package.json" with { type: "json" };
 // Handlers
 import { type Config, loadConfig } from "../handlers/config-handler.js";
 import { Emailer, Regexs, codes as StatusCodes, Utils } from "../internals.js";
+import { type Connection, connect } from "./Database/connection.js";
 import pickdb from "./Database/pick.js";
 import DelQueue from "./Utilities/db-queue.js";
 
@@ -100,6 +101,9 @@ const debugLevelMap = new Map<debugLevels, string>([
 
 export default class Core {
 	public readonly db: DBClass;
+
+	/** The open database connection, for code that needs Drizzle itself (Better Auth) */
+	public readonly connection: Connection;
 
 	public app: FastifyInstance;
 
@@ -194,7 +198,9 @@ export default class Core {
 		this.app.decorate("storage", this.storage);
 
 		// Init db
-		this.db = pickdb(this.#dbConfig); // Time to abuse Node. :)
+		// Built now, without waiting: Better Auth needs the same connection. initDb() migrates it
+		this.connection = connect(this.#dbConfig);
+		this.db = pickdb(this.connection);
 		this.listening = false;
 
 		this.regexs = new Regexs();
@@ -606,7 +612,7 @@ export default class Core {
 	async initDb(): Promise<void> {
 		this.logger.debug("Init DB");
 		// Again, neglecting this potential error to handle elsewhere
-		return this.db.init(this.#dbConfig);
+		return this.db.init();
 	}
 
 	async initStorage(): Promise<void> {

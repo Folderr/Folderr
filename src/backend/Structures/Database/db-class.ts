@@ -19,7 +19,6 @@
  *
  */
 
-import type { Config } from "../../handlers/config-handler.js";
 import { FolderrError, type FolderrErrorOptions } from "../folderr-error.js";
 import type { FoldCodesI } from "../Utilities/fold-codes.js";
 import codes from "../Utilities/status-codes.js";
@@ -188,7 +187,7 @@ export function normalizeInput(input: string): string {
 /**
  * @classdesc Base class for all Database handlers to extend
  */
-export class DBClass {
+export abstract class DBClass {
 	public status!: string;
 	constructor() {
 		if (this.constructor.name === "DBClass") {
@@ -198,7 +197,8 @@ export class DBClass {
 		}
 	}
 
-	async init(config: Config["db"]): Promise<void> {
+	/** Migrates and checks the connection the engine was built with */
+	async init(): Promise<void> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method init is not implemented!",
 		);
