@@ -363,7 +363,10 @@ export default class Core {
 
 		await this.app.register(cookie);
 
-		await this.app.register(SecureCorePlugin);
+		await this.app.register(SecureCorePlugin, {
+			connection: this.connection,
+			config: this.config,
+		});
 
 		// Graceful shutdown waits until this set is empty (see shutdownServer). The raw response's
 		// "close" fires once it's finished or the client has gone, including for requests the

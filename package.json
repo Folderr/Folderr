@@ -9,6 +9,7 @@
 		"build:frontend": "vite build",
 		"build:typecheck": "npm run typecheck && npm run build",
 		"build:backend": "swc . --config-file ./.swcrc --ignore dist/**,node_modules/** --copy-files --out-dir dist/",
+		"auth:generate": "npx auth@latest generate --config src/backend/security/auth-cli.ts --output src/backend/Structures/Database/Schemas/SQLite/auth.ts",
 		"migrations:gen:sqlite": "drizzle-kit generate --config drizzle/sqlite.config.ts",
 		"migrations:gen:pg": "drizzle-kit generate --config drizzle/pg.config.ts",
 		"migrations:squash:sqlite": "tsx scripts/squash-migrations.ts sqlite",
