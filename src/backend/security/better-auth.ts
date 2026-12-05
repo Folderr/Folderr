@@ -1,5 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { admin, username } from "better-auth/plugins";
 import type { Config } from "../handlers/config-handler";
@@ -7,8 +8,22 @@ import type { Connection } from "../Structures/Database/connection";
 import * as authSchema from "../Structures/Database/Schemas/SQLite/auth";
 import type { DeletionType } from "../Structures/Utilities/account-deletion";
 import { databaseHooks } from "./auth-hooks";
+import {
+	hashPass,
+	PASSWORDS,
+	passwordChecks,
+	verifyPassword,
+} from "./passwords";
 import { accountDeletion } from "./plugins/deletion";
 import { ac, roles } from "./roles.js";
+
+const SETS_PASSWORD = [
+	"/sign-up/email",
+	"/change-password",
+	"/reset-password",
+	"/admin/create-user",
+	"/admin/set-user-password",
+];
 
 export function createAuth(
 	conn: Connection,
@@ -22,6 +37,7 @@ export function createAuth(
 
 	return betterAuth({
 		...secretConfig,
+		appName: "Folderr",
 		baseURL: config.url,
 		databaseHooks: databaseHooks,
 		database: drizzleAdapter(conn.db, {
@@ -31,10 +47,15 @@ export function createAuth(
 		}),
 		emailAndPassword: {
 			enabled: true,
-			minPasswordLength: 8,
-			maxPasswordLength: 256,
+			minPasswordLength: PASSWORDS.MINIMUM_LENGTH,
+			maxPasswordLength: PASSWORDS.MAX_LENGTH,
 			requireEmailVerification: config.signups === 2, // Signup mode 2 indicates a user must verify their email
 			autoSignIn: config.signups !== 1,
+			revokeSessionsOnPasswordReset: true,
+			password: {
+				hash: hashPass,
+				verify: verifyPassword,
+			},
 			customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
 				...coreFields,
 				role: "user",
@@ -69,6 +90,14 @@ export function createAuth(
 			}),
 			accountDeletion(onAccountDeletion),
 		],
+		hooks: {
+			before: createAuthMiddleware(async (ctx) => {
+				if (SETS_PASSWORD.includes(ctx.path)) {
+					const pass = ctx.body?.newPassword ?? ctx.body?.password;
+					if (typeof pass === "string") passwordChecks(pass);
+				}
+			}),
+		},
 		user: {
 			additionalFields: {
 				approved: {

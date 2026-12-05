@@ -11,7 +11,6 @@ import { requestDeletionFactory } from "../Structures/Utilities/account-deletion
 import { type Auth, createAuth } from "./better-auth";
 import { loadKeys } from "./keys";
 import Mirrors from "./mirrors";
-import { dummyHash } from "./passwords";
 import {
 	logoutPolicy,
 	requestUser,
@@ -123,8 +122,6 @@ export default fp<{
 
 		// Checks
 		fastify.decorate("policy", policy);
-
-		await dummyHash(); // Pre-load the timing attack dummy
 		log.info(
 			"[SecureCore] - SecureCore successfully bootstrapped into Fastify",
 		);
