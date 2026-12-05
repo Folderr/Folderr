@@ -2,46 +2,35 @@
 
 import { fromNodeHeaders } from "better-auth/node";
 import fp from "fastify-plugin";
-import type { Logger } from "pino";
 import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
-import type { User } from "../Structures/Database/db-class";
-import type { LoggerLevels } from "../Structures/logger";
 import { requestDeletionFactory } from "../Structures/Utilities/account-deletion";
-import { type Auth, createAuth } from "./better-auth";
+import { type Auth, type AuthUser, createAuth } from "./better-auth";
 import { loadKeys } from "./keys";
 import Mirrors from "./mirrors";
 import {
-	logoutPolicy,
 	requestUser,
 	requireAdmin,
-	requireOwner,
-	requirePasswordConfirmation,
-	requireSessionOrPassword,
 	requireUser,
+	requireWebsiteSession,
 } from "./policies";
-import AuthorizationTokens from "./tokens";
 
 const policy = Object.freeze({
 	requireUser,
 	requireAdmin,
-	requireOwner,
-	requireSessionOrPassword,
-	requirePasswordConfirmation,
-	logoutPolicy,
+	requireWebsiteSession,
 });
 type Policy = typeof policy;
 
 declare module "fastify" {
 	interface FastifyInstance {
-		tokens: AuthorizationTokens;
 		mirrors: Mirrors;
-		requestUser: (request: FastifyRequest) => User;
+		requestUser: (request: FastifyRequest) => AuthUser;
 		policy: Policy;
 		auth: Auth;
 	}
 	interface FastifyRequest {
-		user: User | null;
+		user: AuthUser | null;
 	}
 }
 
@@ -54,15 +43,9 @@ export default fp<{
 		const { db, log } = fastify;
 		log.info("[SecureCore] - Bootstrapping SecureCore into Fastify");
 		const keys = await loadKeys(db);
-		const tokens = new AuthorizationTokens(
-			db,
-			log as Logger<LoggerLevels>,
-			keys,
-		);
 
 		// Decorations
 		fastify.decorate("requestUser", requestUser);
-		fastify.decorate("tokens", tokens);
 		fastify.decorate("mirrors", new Mirrors(keys));
 		fastify.decorateRequest("user", null);
 

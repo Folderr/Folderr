@@ -117,3 +117,4 @@ export function createAuth(
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+export type AuthUser = Auth["$Infer"]["Session"]["user"];
