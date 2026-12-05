@@ -115,6 +115,10 @@ export const relations = defineRelations(
 	},
 	(r) => ({
 		owners: {
+			files: r.many.files({
+				from: r.owners.id,
+				to: r.files.owner,
+			}),
 			notifications: r.many.userNotifications({
 				from: r.owners.id,
 				to: r.userNotifications.userId,

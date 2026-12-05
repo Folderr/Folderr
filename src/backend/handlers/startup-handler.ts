@@ -1,10 +1,7 @@
 import * as Sentry from "@sentry/node";
 import process from "process"; // Shut.
 import Core from "../Structures/core.js";
-import {
-	markedFileSweeper,
-	tokenPurger,
-} from "../Structures/Utilities/periodic.js";
+import { markedFileSweeper } from "../Structures/Utilities/periodic.js";
 import { queuePendingDeletions } from "../Structures/Utilities/startup.js";
 
 export async function startFolderr(): Promise<void> {
@@ -53,8 +50,6 @@ export async function startFolderr(): Promise<void> {
 		);
 		return;
 	}
-
-	await tokenPurger(core.db);
 
 	try {
 		await core.registerServerPlugins();

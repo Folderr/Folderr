@@ -22,6 +22,7 @@
 import { FolderrError, type FolderrErrorOptions } from "../folderr-error.js";
 import type { FoldCodesI } from "../Utilities/fold-codes.js";
 import codes from "../Utilities/status-codes.js";
+import type { users as authUsers } from "./Schemas/SQLite/auth.js";
 
 export interface Folderr {
 	publicKeyJWT: Buffer;
@@ -34,23 +35,17 @@ export interface Notification {
 	createdAt: Date;
 }
 
-export interface User {
-	username: string;
-	id: string;
-	password: string;
-	owner?: boolean;
-	admin?: boolean;
+/**
+ * A user as Better Auth stores it. Better Auth owns the row: Folderr reads it, and writes go
+ * through Better Auth (auth.api, or its internalAdapter) so its hooks and session revocation run
+ */
+export type User = typeof authUsers.$inferSelect;
+
+/** Folderr's own data about a user, kept apart from Better Auth's row */
+export interface Profile {
+	privacy: { dataCollection: boolean };
 	notifications: Notification[];
 	cURLs: string[];
-	email: string;
-	createdAt: Date;
-	pendingEmail?: string;
-	pendingEmailToken?: string;
-	tokenExpiresAt?: Date;
-	privacy?: {
-		dataCollection?: boolean;
-	};
-	markedForDeletion?: boolean;
 }
 
 /** How many uploads and short links a user has. Counted when asked for, never stored */
@@ -66,13 +61,6 @@ export type UserWithCounts = User &
 		filesMarkedForDeletion: number;
 	};
 
-export interface Ban {
-	email: string;
-	createdAt: Date;
-	id: string;
-	reason: string;
-}
-
 export interface Link {
 	link: string;
 	owner: string;
@@ -80,28 +68,11 @@ export interface Link {
 	createdAt: Date;
 }
 
-export interface PendingMember {
-	id: string;
-	password: string;
-	username: string;
-	validationToken: string;
-	email: string;
-	createdAt: Date;
-}
-
-export interface Tokendb {
-	id: string;
-	userID: string;
-	web?: boolean;
-	createdAt: Date;
-	expireAt?: Date;
-	description?: string;
-}
-
 export interface Statistics {
 	users: number;
 	files: number;
 	links: number;
+	/** Banned users. Named for the old email bans so the statistics route keeps its shape */
 	bannedEmails: number;
 	whitelistedEmails: number;
 	filesMarkedForDeletion: number;
@@ -120,15 +91,15 @@ export interface Upload {
 }
 
 /**
- * The ways a user can be looked up. Emails match without regard to letter case.
- * markedForDeletion narrows any of them, e.g. sign-in skips accounts being deleted
+ * The ways a user can be looked up. Emails and usernames match without regard to letter case.
+ * deleting narrows any of them: false skips accounts being deleted, true finds only those
  */
 export type UserFilter = (
 	| { id: string }
 	| { username: string }
 	| { email: string }
-	| { owner: true }
-) & { markedForDeletion?: boolean };
+	| { role: string }
+) & { deleting?: boolean };
 
 /**
  * One page of a list, by creation time. Newest first unless ascending.
@@ -211,53 +182,12 @@ export abstract class DBClass {
 		);
 	}
 
-	async getBans(): Promise<Ban[]> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method getBans is not implemented!",
-		);
-	}
-
-	async addBan(email: string, id: string, reason: string): Promise<Ban> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method addBan is not implemented!",
-		);
-	}
-
 	/**
 	 * @desc The instance's settings. There's only ever one
 	 */
 	async fetchFolderr(): Promise<Folderr> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method fetchFolderr is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc Lifts the ban on an email, ignoring letter case
-	 */
-	async removeBan(email: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method removeBan is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc Whether an email is banned, ignoring letter case
-	 */
-	async isBanned(email: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method isBanned is not implemented!",
-		);
-	}
-
-	async makeOwner(
-		username: string,
-		password: string,
-		id: string,
-		email: string,
-	): Promise<User | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method makeOwner is not implemented!",
 		);
 	}
 
@@ -282,30 +212,54 @@ export abstract class DBClass {
 	}
 
 	/**
-	 * @desc Whether an account or a pending signup has this username
+	 * @desc One page of accounts by creation time, with each one's content counts.
+	 * approved: false lists the signups waiting for an admin
 	 */
-	async isUsernameTaken(username: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method isUsernameTaken is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc Whether an account, an account's pending email change, or a pending signup
-	 * has this email, ignoring letter case
-	 */
-	async isEmailTaken(email: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method isEmailTaken is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc One page of accounts by creation time, with each one's content counts
-	 */
-	async listUsers(page: PageOptions): Promise<UserWithCounts[]> {
+	async listUsers(
+		page: PageOptions,
+		filter?: { approved?: boolean },
+	): Promise<UserWithCounts[]> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method listUsers is not implemented!",
+		);
+	}
+
+	/**
+	 * @desc Folderr's own data about a user: privacy choices, notifications and mirrors
+	 */
+	async findProfile(userId: string): Promise<Profile> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method findProfile is not implemented!",
+		);
+	}
+
+	async updatePrivacy(
+		userId: string,
+		dataCollection: boolean,
+	): Promise<void> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method updatePrivacy is not implemented!",
+		);
+	}
+
+	/**
+	 * @desc Marks every upload of a user for deletion, for the deletion queue to remove
+	 * @returns How many uploads were marked
+	 */
+	async markFilesForDeletion(userId: string): Promise<number> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method markFilesForDeletion is not implemented!",
+		);
+	}
+
+	/**
+	 * @desc The last step of deleting an account, once its uploads are gone. Removes the user's
+	 * sign-ins, API keys and Folderr data, and leaves a tombstone row that holds nothing personal
+	 * @returns Whether there was a user to scrub
+	 */
+	async scrubUser(id: string): Promise<boolean> {
+		throw new Error(
+			"DB > NOT IMPLEMENTED - Method scrubUser is not implemented!",
 		);
 	}
 
@@ -316,35 +270,6 @@ export abstract class DBClass {
 	async countContent(userId: string): Promise<ContentCounts> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method countContent is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc Makes a user an admin or takes it away. The owner is never changed
-	 * @returns The updated user, or undefined if there was nothing to change
-	 */
-	async setAdmin(id: string, admin: boolean): Promise<User | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method setAdmin is not implemented!",
-		);
-	}
-
-	async updateUser(
-		id: string,
-		fields: Partial<
-			Pick<
-				User,
-				| "username"
-				| "password"
-				| "privacy"
-				| "pendingEmail"
-				| "pendingEmailToken"
-				| "tokenExpiresAt"
-			>
-		>,
-	): Promise<boolean | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method updateUser is not implemented!",
 		);
 	}
 
@@ -372,34 +297,6 @@ export abstract class DBClass {
 		);
 	}
 
-	async makeUser(
-		userInfo: {
-			username: string;
-			id: string;
-			password: string;
-			email: string;
-		},
-		options?: {
-			admin?: boolean;
-		},
-	): Promise<User | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method makeUser is not implemented!",
-		);
-	}
-
-	async markUserForDeletion(id: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method markUserForDeletion is not implemented!",
-		);
-	}
-
-	async purgeUser(id: string): Promise<{ account: boolean } | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method purgeUser is not implemented!",
-		);
-	}
-
 	addMirror(userID: string, url: string): Promise<boolean | undefined> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method addMirror is not implemented!",
@@ -412,64 +309,12 @@ export abstract class DBClass {
 		);
 	}
 
-	async findVerify(id: string): Promise<PendingMember | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method findVerify is not implemented!",
-		);
-	}
-
 	/**
-	 * @desc Every pending signup, oldest first
+	 * @desc A user's mirror domains, for the routes that build links
 	 */
-	async listVerifies(): Promise<PendingMember[]> {
+	async listMirrors(userId: string): Promise<string[]> {
 		throw new Error(
-			"DB > NOT IMPLEMENTED - Method listVerifies is not implemented!",
-		);
-	}
-
-	async verifyUser(
-		id: string,
-		options?: { admin: boolean },
-	): Promise<User | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method verifyUser is not implemented!",
-		);
-	}
-
-	async verifySelf(id: string): Promise<User | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method verifySelf is not implemented!",
-		);
-	}
-
-	async denyUser(id: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method denyUser is not implemented!",
-		);
-	}
-
-	async denySelf(id: string): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method verifySelf is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc Adds a user pending verification. Pass `adminNotification` when an admin has to approve
-	 * the signup: it's saved with the pending user, and goes away when they're verified or denied
-	 */
-	async makeVerify(
-		userInfo: {
-			username: string;
-			id: string;
-			password: string;
-			email: string;
-		},
-		validationToken: string,
-		adminNotification?: Pick<Notification, "id" | "title" | "content">,
-	): Promise<PendingMember> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method makeVerify is not implemented!",
+			"DB > NOT IMPLEMENTED - Method listMirrors is not implemented!",
 		);
 	}
 
@@ -549,6 +394,10 @@ export abstract class DBClass {
 		);
 	}
 
+	abstract purgeFilesByOwnIds(
+		ids: string[],
+	): Promise<{ owner: string; id: string }[]>;
+
 	/* ---- LINK (shortened URLs) RELATED METHODS ---- */
 	async findLink(filter: LinkFilter): Promise<Link | undefined> {
 		throw new Error(
@@ -584,66 +433,6 @@ export abstract class DBClass {
 	async purgeLink(filter: LinkFilter): Promise<boolean> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method purgeLink is not implemented!",
-		);
-	}
-
-	/* ---- AUTHENTICATION RELATED METHODS ---- */
-	async findToken(
-		tokenID: string,
-		id: string,
-		options?: {
-			web?: boolean;
-		},
-	): Promise<Tokendb | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method findToken is not implemented!",
-		);
-	}
-
-	async findTokens(
-		id: string,
-		options?: { web: boolean },
-	): Promise<Tokendb[]> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method findTokens is not implemented!",
-		);
-	}
-
-	async makeToken(
-		tokenID: string,
-		userID: string,
-		options?: {
-			web?: boolean;
-			description?: string;
-		},
-	): Promise<Tokendb | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method makeToken is not implemented!",
-		);
-	}
-
-	async purgeToken(
-		tokenID: string,
-		userID: string,
-		options?: { web?: boolean },
-	): Promise<boolean> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method addTokens is not implemented!",
-		);
-	}
-
-	async purgeTokens(
-		userID: string,
-		web?: boolean,
-	): Promise<number | undefined> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method purgeTokens is not implemented!",
-		);
-	}
-
-	async purgeExpiredTokens(): Promise<number> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method purgeExpiredTokens is not implemented!",
 		);
 	}
 
