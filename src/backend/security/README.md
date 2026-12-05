@@ -5,18 +5,19 @@ Nothing else security, auth, or crypto related should exist _outside_ of here. T
 
 ## Layout
 
-| File              | Code                                                                    | What it does                                                                                                  |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `auth.ts`         | `checkAuth`, `checkSessionOrPassword`, `authPassword`                   | The heart of the authentication system                                                                        |
-| `passwords.ts`    | `hashPass`, `verifyPassword`, `dummyHash`, `PasswordError`, rules       | Password handling, strength policies, and checks                                                              |
-| `cookies.ts`      | `tokenCookieOptions`, `invalidateLoginCookie`                           | Cookie options & (in)validation                                                                               |
-| `verification.ts` | `genValidationToken`, `findVerifying`                                   | Signup and email verification tokens                                                                          |
-| `url-safety.ts`   | `isIPHost`, `testMirrorURL`                                             | Ensuring URLs are safe for Folderr to process, use, send, and send people to. Future: URL Reputation Scanning |
-| `keys.ts`         | `loadKeys`, `SigningKeys`, `SecureCoreKeyError`                         | Loads and checks the JWT signing keys once at startup, shared by `tokens.ts` and `mirrors.ts`                 |
-| `tokens.ts`       | `verify`, `verifyAccount`, `revoke`, `revokeAll`, `genKey`, `genKeyWeb` | Token management for users                                                                                    |
-| `mirrors.ts`      | `genMirrorKey`, `verifyMirrorKey`                                       | Mirror validation & security checks                                                                           |
-| `files.ts`        | Type detection, executability checks, and our inline allowlist          | Handles file safety                                                                                           |
-| `policies.ts`     | `requireUser`, `requireAdmin`, `requireOwner`, fastify hooks            | Who may do what (role-based access control)                                                                   |
+| File             | Code                                                                  | What it does                                                                                                  |
+| ---------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `better-auth.ts` | Better Auth authentication system                                     | The heart of the authentication system                                                                        |
+| `plugins/*.ts`   | Better Auth plugins `deletion` and `adminApproval`                    | Extensions to better auth: Admin Approved signups, and account deletion                                       |
+| `passwords.ts`   | `hashPass`, `verifyPassword`, `passwordChecks`                        | Password handling, strength policies, and checks                                                              |
+| `url-safety.ts`  | `isIPHost`, `testMirrorURL`                                           | Ensuring URLs are safe for Folderr to process, use, send, and send people to. Future: URL Reputation Scanning |
+| `mirrors.ts`     | `genMirrorKey`, `verifyMirrorKey`                                     | Mirror validation & security checks                                                                           |
+| `files.ts`       | Type detection, executability checks, and our inline allowlist        | Handles file safety                                                                                           |
+| `policies.ts`    | `requireUser`, `requireAdmin`, `requireWebsiteSession`, fastify hooks | Who may do what (role-based access control)                                                                   |
+| `roles.ts`       | User roles and access controls for Better Auth                        | Folderr user roles and access controls                                                                        |
+| `plugin.ts`      | Fastify Policies, decorators, and SecureCore init                     | See beofre                                                                                                    |
+| `auth-hooks.ts`  | `databaseHooks`                                                       | Any database & request hooks that Folderr may need to extend Better Auth with                                 |
+| `auth-cli.ts`    | `auth`                                                                | Creates the authentication entrypoint for Better Auth cli                                                     |
 
 ## Not in here
 
