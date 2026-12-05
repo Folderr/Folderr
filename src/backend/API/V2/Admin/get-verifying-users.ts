@@ -3,6 +3,8 @@ import type Core from "../../../Structures/core.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
 
 const path = "/verifying-users";
+/** The route has no paging, so it shows the oldest signups waiting, up to this many */
+const PENDING_PAGE = 100;
 const method = "GET";
 
 function route(fastify: FastifyInstance, core: Core) {
@@ -65,7 +67,11 @@ function route(fastify: FastifyInstance, core: Core) {
 		},
 		preHandler: fastify.policy.requireAdmin,
 		async handler(_request, reply) {
-			const users = await core.db.listVerifies();
+			// Oldest first, as they were asked for
+			const users = await core.db.listUsers(
+				{ limit: PENDING_PAGE, ascending: true },
+				{ approved: false },
+			);
 
 			if (users.length === 0) {
 				return reply.code(core.codes.ok).send({

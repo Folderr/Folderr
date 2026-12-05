@@ -37,11 +37,6 @@ function route(fastify: FastifyInstance, core: Core) {
 							code: 400,
 							message: "body must have required property 'id'",
 						},
-						{
-							code: 409,
-							message:
-								"Username or Email Taken\nTry denying the account and having the user signup again",
-						},
 						{ code: 1008, message: "User not found!" },
 					],
 					type: "object",
@@ -67,24 +62,18 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			// Look for the user
-			const user = await core.db.findVerify(request.body.id);
-			if (!user) {
+			// Only signups still waiting for approval
+			const user = await core.db.findUser({ id: request.body.id });
+			if (user?.approved !== false) {
 				return reply.status(core.codes.notFound).send({
 					code: core.Utils.foldCodes.noUserFound,
 					message: "User not found!",
 				});
 			}
 
-			// Remove the user from verifying schema and add them to the actual user base
-			const result = await core.db.verifyUser(user.id);
-			if (!result) {
-				return reply.status(core.codes.conflict).send({
-					code: core.codes.conflict,
-					message:
-						"Username or Email Taken\nTry denying the account and having the user signup again",
-				});
-			}
+			// Through Better Auth, so its hooks see the change. The session hook lets them in from now on
+			const { internalAdapter } = await fastify.auth.$context;
+			await internalAdapter.updateUser(user.id, { approved: true });
 			core.logger.info(
 				`User account ${user.username} (${user.id}) granted by administrator ${auth.username} (${auth.id})`,
 			);

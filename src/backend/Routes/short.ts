@@ -18,7 +18,11 @@ function route(fastify: FastifyInstance, core: Core) {
 			return reply;
 		}
 
-		const owner = await core.db.findUser({ id: short.owner });
+		// An account being deleted stops serving its links straight away
+		const owner = await core.db.findUser({
+			id: short.owner,
+			deleting: false,
+		});
 		if (!owner) {
 			core.addDeleter(short.owner);
 			reply.callNotFound();

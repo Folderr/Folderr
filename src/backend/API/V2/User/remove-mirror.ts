@@ -62,7 +62,8 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			if (!auth.cURLs.includes(request.body.mirror)) {
+			const mirrors = await core.db.listMirrors(auth.id);
+			if (!mirrors.includes(request.body.mirror)) {
 				return reply.status(core.codes.notFound).send({
 					code: core.Utils.foldCodes.dbNotFound,
 					message: "Mirror not linked!",

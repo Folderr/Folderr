@@ -60,16 +60,18 @@ function route(fastify: FastifyInstance, core: Core) {
 			reply: FastifyReply,
 		) {
 			// Search for the user, and if not found send in an error
-			const user = await core.db.findVerify(request.body.id);
-			if (!user) {
+			// Only signups still waiting for approval; they have no uploads to clean up yet
+			const user = await core.db.findUser({ id: request.body.id });
+			if (user?.approved !== false) {
 				return reply.status(core.codes.notFound).send({
 					code: core.Utils.foldCodes.noUserFound,
 					message: "User not found!",
 				});
 			}
 
-			// Deny the account & delete notification
-			await core.db.denyUser(user.id);
+			// Removes the user with their sessions and accounts
+			const { internalAdapter } = await fastify.auth.$context;
+			await internalAdapter.deleteUser(user.id);
 			core.logger.info(
 				`User account denied by administrator (${user.username} - ${user.id})`,
 			);

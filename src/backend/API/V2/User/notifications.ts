@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
 import type { Notification } from "../../../Structures/Database/db-class.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
+import { isAdmin } from "../../../Structures/Utilities/roles.js";
 
 const path = "/notifications";
 const method = "GET";
@@ -88,10 +89,11 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			let notifs: Notification[] = auth.notifications ?? [];
+			let notifs: Notification[] = (await core.db.findProfile(auth.id))
+				.notifications;
 			// If the user wants to view admin notifications
 			if (request.query?.admin === true) {
-				if (!auth.admin && !auth.owner) {
+				if (!isAdmin(auth.role)) {
 					return reply.status(core.codes.forbidden).send({
 						code: core.codes.forbidden,
 						message: "Forbidden",

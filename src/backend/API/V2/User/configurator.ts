@@ -121,11 +121,11 @@ function route(fastify: FastifyInstance, core: Core) {
 			reply: FastifyReply,
 		) {
 			const user = fastify.requestUser(request);
-			const compare = await fastify.tokens.ownsApiKey(
-				request.body.token,
-				user.id,
-			);
-			if (!compare) {
+			// Counts as a use of the key: Better Auth updates its last use and rate limit
+			const { valid, key } = await fastify.auth.api.verifyApiKey({
+				body: { key: request.body.token },
+			});
+			if (!valid || key?.referenceId !== user.id) {
 				return reply.status(core.codes.notAccepted).send({
 					code: core.codes.notAccepted,
 					message: "Invalid token or not your token",

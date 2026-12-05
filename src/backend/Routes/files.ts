@@ -34,7 +34,11 @@ function route(fastify: FastifyInstance, core: Core) {
 			return reply;
 		}
 
-		const owner = await core.db.findUser({ id: upload.owner });
+		// An account being deleted stops serving its uploads straight away
+		const owner = await core.db.findUser({
+			id: upload.owner,
+			deleting: false,
+		});
 		if (!owner) {
 			core.addDeleter(upload.owner);
 			reply.callNotFound();
