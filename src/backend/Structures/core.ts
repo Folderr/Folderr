@@ -471,8 +471,8 @@ export default class Core {
 		// obs.disconnect();
 	}
 
-	addDeleter(userID: string): void {
-		this.#deleter.add(userID);
+	addDeleter(): void {
+		this.#deleter.add();
 	}
 
 	/**

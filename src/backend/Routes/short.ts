@@ -24,7 +24,7 @@ function route(fastify: FastifyInstance, core: Core) {
 			deleting: false,
 		});
 		if (!owner) {
-			core.addDeleter(short.owner);
+			core.addDeleter();
 			reply.callNotFound();
 			return reply;
 		}

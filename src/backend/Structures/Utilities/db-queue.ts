@@ -41,9 +41,9 @@ const UNLINK_BATCH = 8;
 export default class DbQueue extends EventEmitter {
 	public onGoing: boolean;
 
-	readonly #db: DB;
+	#pending: boolean;
 
-	readonly #queue: Set<string>;
+	readonly #db: DB;
 
 	readonly #storage: UploadManager;
 
@@ -53,22 +53,22 @@ export default class DbQueue extends EventEmitter {
 		super();
 		this.onGoing = false;
 		this.#db = db;
-		this.#queue = new Set();
 		this.#stopping = false;
 		this.#storage = storage;
+		this.#pending = false;
 	}
 
 	/**
-	 * @desc Queues a user for deletion. Their files go first; the account only goes once
-	 * every file is gone from disk, so a failed deletion can be retried.
+	 * @desc Queues all pending files for deletion. Once every file is gone any
+	 * users pending deletions (w/no files) are removed from the database
 	 * @returns false once the queue is shutting down
 	 */
-	add(id: string): boolean {
+	add(): boolean {
 		if (this.#stopping) {
 			return false;
 		}
+		this.#pending = true;
 
-		this.#queue.add(id);
 		if (!this.onGoing) {
 			void this.#run();
 		}
@@ -91,39 +91,48 @@ export default class DbQueue extends EventEmitter {
 		});
 	}
 
+	async #scrubUsers() {
+		const users = await this.#db.findUsersMarkedForDeletion();
+		for (const id of users) {
+			try {
+				await this.#db.scrubUser(id);
+			} catch (error: unknown) {
+				logger.error(error, "deletion queue user scrub failed");
+				Sentry.withScope((scope) => {
+					scope.setTag("failure", "deletion queue user scrub");
+					scope.captureException(error);
+				});
+			}
+		}
+	}
+
 	async #run(): Promise<void> {
 		this.onGoing = true;
-		while (this.#queue.size > 0 && !this.#stopping) {
-			const [id] = this.#queue;
+		while (this.#pending && !this.#stopping) {
+			this.#pending = false;
 			try {
-				await this.#deleteUser(id);
+				await this.#deleteFiles();
+				await this.#scrubUsers();
 			} catch (error: unknown) {
 				// One user failing must never take the server down or stall the queue
-				logger.error(
-					`Account Deleter: Could not finish deleting ${id}`,
-				);
+				logger.error(`File Deleter: Could not finish deleting files`);
 				logger.error(error);
-				Sentry.captureException(error);
+				Sentry.withScope((scope) => {
+					scope.setTag("failure", "deletion queue running");
+					scope.captureException(error);
+				});
 			}
-
-			this.#queue.delete(id);
 		}
 
 		this.onGoing = false;
 		this.emit("stopped");
 	}
 
-	async #deleteUser(id: string): Promise<void> {
+	async #deleteFiles() {
 		while (!this.#stopping) {
-			const files = await this.#db.listFiles(
-				id,
-				{ limit: PAGE_SIZE },
-				true,
-			);
+			const files = await this.#db.listMarkedFiles(PAGE_SIZE);
 			if (files.length === 0) {
-				// Every file is gone from disk, so the account can go
-				await this.#db.purgeUser(id);
-				await this.#db.purgeTokens(id);
+				// Every file is gone from disk, we can probably purge users en-mass
 				return;
 			}
 
@@ -150,11 +159,11 @@ export default class DbQueue extends EventEmitter {
 				await yieldToRequests();
 			}
 
-			await this.#db.purgeFilesByIds(id, removed);
+			await this.#db.purgeFilesByOwnIds(removed);
 			// Those records and the account stay, so stop instead of reading the same files forever
 			if (failed > 0) {
 				throw new Error(
-					`${failed} of ${id}'s files could not be removed from disk`,
+					`${failed} files could not be removed from disk`,
 				);
 			}
 		}

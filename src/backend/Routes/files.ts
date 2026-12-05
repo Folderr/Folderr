@@ -40,7 +40,7 @@ function route(fastify: FastifyInstance, core: Core) {
 			deleting: false,
 		});
 		if (!owner) {
-			core.addDeleter(upload.owner);
+			core.addDeleter();
 			reply.callNotFound();
 			return reply;
 		}
