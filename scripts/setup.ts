@@ -8,7 +8,8 @@ import { Writable } from "stream";
 import locations from "../internal/locations.json" with { type: "json" };
 import { loadConfig } from "../src/backend/handlers/config-handler.js";
 import Core from "../src/backend/Structures/core.js";
-import { hashPass } from "../src/backend/security/passwords";
+import { normalizeInput } from "../src/backend/Structures/Database/db-class.js";
+import { createAuth } from "../src/backend/security/better-auth.js";
 
 class MuteStreamHandler {
 	public muted: boolean;
@@ -343,7 +344,7 @@ async function keyGen(
 		}
 	}
 
-	const owner = await core.db.findUser({ owner: true });
+	const owner = await core.db.findUser({ role: "superuser" });
 	rl.write("You're not setup, lets fix that.");
 	let username: string | undefined;
 	let password: string | undefined;
@@ -422,9 +423,23 @@ async function keyGen(
 	}
 
 	if (username && email && password) {
-		const id = core.Utils.genFolderrId();
-		const hashedPassword = await hashPass(password);
-		await core.db.makeOwner(username, hashedPassword, id, email);
+		// Through Better Auth, so the password hash lands in its accounts table. Without request
+		// headers, createUser skips the admin permission check, which is what setup needs
+		const auth = createAuth(core.connection, core.config, async () => true);
+		const { user } = await auth.api.createUser({
+			body: {
+				email: normalizeInput(email),
+				password,
+				name: username,
+				role: "superuser",
+				// The username plugin only normalizes on its own endpoints, so do it here
+				data: {
+					username: normalizeInput(username),
+					displayUsername: username,
+				},
+			},
+		});
+		const id = user.id;
 		console.log(
 			"Owner account created successfully. Information below.\n" +
 				`User ID: ${id}\n` +
