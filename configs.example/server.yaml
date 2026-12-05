@@ -10,6 +10,7 @@ authSecret: "" # Required [FOLDERR_AUTH_SECRET]. At least 32 characters, e.g. fr
 # authSecret:
 #   - { version: 2, value: "new secret" }
 #   - { version: 1, value: "old secret" }
+mirrorSecret: "" # Required [FOLDERR_MIRROR_SECRET]. At least 32 characters, e.g. from `openssl rand -base64 32`. Signs the challenge a mirror echoes back when it's added. Use a different value from authSecret
 # apiOnly: false # [FOLDERR_API_ONLY] true turns the website off, leaving only the API
 # trustProxies: false # [FOLDERR_TRUST_PROXIES] Only set to true when Folderr sits behind a proxy you trust
 

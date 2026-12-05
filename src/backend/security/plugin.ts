@@ -6,7 +6,6 @@ import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
 import { requestDeletionFactory } from "../Structures/Utilities/account-deletion";
 import { type Auth, type AuthUser, createAuth } from "./better-auth";
-import { loadKeys } from "./keys";
 import Mirrors from "./mirrors";
 import {
 	requestUser,
@@ -42,11 +41,10 @@ export default fp<{
 	async (fastify, { connection, config, addDeleter }) => {
 		const { db, log } = fastify;
 		log.info("[SecureCore] - Bootstrapping SecureCore into Fastify");
-		const keys = await loadKeys(db);
 
 		// Decorations
 		fastify.decorate("requestUser", requestUser);
-		fastify.decorate("mirrors", new Mirrors(keys));
+		fastify.decorate("mirrors", new Mirrors(config.mirrorSecret));
 		fastify.decorateRequest("user", null);
 
 		// Authentication
