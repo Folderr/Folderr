@@ -5,10 +5,16 @@ import { admin, username } from "better-auth/plugins";
 import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
 import * as authSchema from "../Structures/Database/Schemas/SQLite/auth";
+import type { DeletionType } from "../Structures/Utilities/account-deletion";
 import { databaseHooks } from "./auth-hooks";
+import { accountDeletion } from "./plugins/deletion";
 import { ac, roles } from "./roles.js";
 
-export function createAuth(conn: Connection, config: Config["server"]) {
+export function createAuth(
+	conn: Connection,
+	config: Config["server"],
+	onAccountDeletion: DeletionType,
+) {
 	const secretConfig =
 		typeof config.authSecret === "string"
 			? { secret: config.authSecret }
@@ -36,6 +42,7 @@ export function createAuth(conn: Connection, config: Config["server"]) {
 				banReason: null,
 				banExpires: null,
 				...additionalFields,
+				deletionRequestedAt: null,
 				id,
 			}),
 		},
@@ -60,20 +67,13 @@ export function createAuth(conn: Connection, config: Config["server"]) {
 					timeWindow: 1000 * 60 * 15, // 15 minutes
 				},
 			}),
+			accountDeletion(onAccountDeletion),
 		],
 		user: {
 			additionalFields: {
 				approved: {
 					type: "boolean",
 					defaultValue: config.signups !== 1,
-					input: false,
-					index: true,
-				},
-				deletionRequestedAt: {
-					// One of either ban or deletion
-					type: "date",
-					required: false,
-					defaultValue: null,
 					input: false,
 					index: true,
 				},

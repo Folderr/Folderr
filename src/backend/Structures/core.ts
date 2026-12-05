@@ -366,6 +366,7 @@ export default class Core {
 		await this.app.register(SecureCorePlugin, {
 			connection: this.connection,
 			config: this.config,
+			addDeleter: () => this.addDeleter(),
 		});
 
 		// Graceful shutdown waits until this set is empty (see shutdownServer). The raw response's

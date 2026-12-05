@@ -7,6 +7,7 @@ import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
 import type { User } from "../Structures/Database/db-class";
 import type { LoggerLevels } from "../Structures/logger";
+import { requestDeletionFactory } from "../Structures/Utilities/account-deletion";
 import { type Auth, createAuth } from "./better-auth";
 import { loadKeys } from "./keys";
 import Mirrors from "./mirrors";
@@ -45,8 +46,12 @@ declare module "fastify" {
 	}
 }
 
-export default fp<{ connection: Connection; config: Config["server"] }>(
-	async (fastify, { connection, config }) => {
+export default fp<{
+	connection: Connection;
+	config: Config["server"];
+	addDeleter: () => void;
+}>(
+	async (fastify, { connection, config, addDeleter }) => {
 		const { db, log } = fastify;
 		log.info("[SecureCore] - Bootstrapping SecureCore into Fastify");
 		const keys = await loadKeys(db);
@@ -63,7 +68,14 @@ export default fp<{ connection: Connection; config: Config["server"] }>(
 		fastify.decorateRequest("user", null);
 
 		// Authentication
-		fastify.decorate("auth", createAuth(connection, config));
+		fastify.decorate(
+			"auth",
+			createAuth(
+				connection,
+				config,
+				requestDeletionFactory(db, addDeleter, fastify.reportError),
+			),
+		);
 
 		fastify.route({
 			method: ["GET", "POST"],

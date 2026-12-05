@@ -33,3 +33,38 @@ const superuser = ac.newRole({
 });
 
 export const roles = { user, admin, superuser };
+
+export type rolesStrings = keyof typeof roles;
+
+type AdminRoles = Exclude<rolesStrings, "user">;
+type UserRoles = Exclude<rolesStrings, AdminRoles>;
+
+export const userRoles: UserRoles[] = ["user"];
+export const adminRoles: AdminRoles[] = ["admin", "superuser"];
+
+export function canDeleteRole(
+	target?: rolesStrings,
+	from?: rolesStrings,
+): boolean {
+	if (!target) return false;
+
+	const canDelete = roles[target]?.authorize({ user: ["delete"] });
+	if (!from) {
+		return canDelete?.success;
+	}
+
+	if (!roles[from]?.authorize({ user: ["delete"] })?.success) {
+		return false;
+	}
+
+	switch (target) {
+		case "superuser": // Must delete self first
+			return false;
+		case "admin":
+			if (from === "superuser") return true;
+			return false;
+		case "user":
+			if (from === "superuser" || from === "admin") return true;
+			return false;
+	}
+}
