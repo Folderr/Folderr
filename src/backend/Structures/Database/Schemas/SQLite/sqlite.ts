@@ -1,5 +1,5 @@
 import { defineRelations } from "drizzle-orm";
-import { blob, index, int, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, int, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import * as authSchemas from "./auth.js";
 
@@ -95,14 +95,6 @@ export const files = sqliteTable(
 	},
 	(table) => [index("files_paging_idx").on(table.owner, table.createdAt)],
 );
-
-export const folderr = sqliteTable("folderr", {
-	publicKeyJWT: blob({ mode: "buffer" }).notNull(),
-	createdAt: int({ mode: "timestamp_ms" })
-		.notNull()
-		.$defaultFn(() => new Date()),
-	id: int().primaryKey().default(1),
-});
 
 export const relations = defineRelations(
 	{

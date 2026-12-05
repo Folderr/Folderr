@@ -74,8 +74,7 @@
 		"src/types",
 		"src/frontend/src/shims-vue.d.ts",
 		"src/frontend/src/**/.ts",
-		"package.json",
-		"internal/locations.json"
+		"package.json"
 	],
 	"exclude": ["node_modules", "src/frontend"]
 }

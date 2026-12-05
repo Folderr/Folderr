@@ -1,11 +1,6 @@
-import { Buffer } from "buffer";
-import fs from "fs/promises";
-import os from "os";
-import { join } from "path";
 import process from "process";
 import readline from "readline";
 import { Writable } from "stream";
-import locations from "../internal/locations.json" with { type: "json" };
 import { loadConfig } from "../src/backend/handlers/config-handler.js";
 import Core from "../src/backend/Structures/core.js";
 import { normalizeInput } from "../src/backend/Structures/Database/db-class.js";
@@ -45,45 +40,6 @@ const rl = readline.createInterface({
 	output: stream.stream,
 	terminal: true,
 });
-
-async function getKeyLocation(redo?: boolean): Promise<string> {
-	if (process.env.PUBLIC_KEY && process.env.PRIVATE_KEY) {
-		return "none";
-	}
-
-	const homedir = os.homedir();
-	const keyDirOption = join(homedir, ".folderr/keys");
-	const redoQuestion =
-		"That is not an option, please re-read the question and the options carefully";
-	const question =
-		"Would you like your private key to be held under your home directory or internally?\n" +
-		"The home directory is for running multiple of the same instance on the same machine" +
-		"with the same user." +
-		" Folderr does not recommend this." +
-		"\nIf you choose to have multiple different instances, do not choose this option" +
-		`\nThe location it would be stored under for your home directory is "${keyDirOption}"` +
-		'\nYour options are: "homedir" or "internal"\n> ';
-	const options = new Set(["homedir", "internal"]);
-	return new Promise<string>((resolve) => {
-		rl.question(redo ? redoQuestion : question, (answer) => {
-			if (!answer) {
-				resolve(getKeyLocation(true));
-			} else if (["quit", "q"].includes(answer)) {
-				rl.write("Exiting setup by user decision.");
-				rl.close();
-				process.exit();
-			} else if (!options.has(answer)) {
-				resolve(getKeyLocation(true));
-			} else if (answer === "homedir") {
-				resolve(keyDirOption);
-			} else if (answer === "internal") {
-				resolve("internal");
-			} else {
-				resolve(getKeyLocation(true));
-			}
-		});
-	});
-}
 
 async function askUsername(core: Core): Promise<string> {
 	return new Promise<string>((resolve) => {
@@ -246,50 +202,6 @@ async function confirmDetails(
 	});
 }
 
-async function keyGen(
-	core: Core,
-): Promise<{ privateKey: string; publicKey: string }> {
-	let keys: { privateKey: string; publicKey: string };
-	if (process.env.PUBLIC_KEY && process.env.PRIVATE_KEY) {
-		const crypto = await import("crypto");
-		try {
-			const data = crypto.publicEncrypt(
-				process.env.PUBLIC_KEY,
-				Buffer.from("Hi! I'm Folderr!"),
-			);
-			const decrypted = crypto.privateDecrypt(
-				process.env.PRIVATE_KEY,
-				data,
-			);
-			if (decrypted.toString() !== "Hi I'm Folderr") {
-				throw new Error("Public key and private key do not match!");
-			}
-
-			keys = {
-				privateKey: process.env.PRIVATE_KEY,
-				publicKey: process.env.PUBLIC_KEY,
-			};
-		} catch (error: unknown) {
-			if (error instanceof Error) {
-				throw new Error(error.message, {
-					cause: error,
-				});
-			}
-
-			throw new Error(
-				"Something went wrong when checking the keys. Maybe the keys are incorrect.",
-				{
-					cause: error,
-				},
-			);
-		}
-	} else {
-		keys = await core.Utils.genKeyPair();
-	}
-
-	return keys;
-}
-
 (async () => {
 	rl.write(
 		"Welcome to the Folderr setup CLI!\nGive us a moment while we check setup status...",
@@ -311,38 +223,8 @@ async function keyGen(
 		process.exit(1);
 	}
 
-	const keysConfigured = locations.keyConfigured;
-	console.log(keysConfigured);
 	const core = new Core();
-	process.env.setup = "true";
 	await core.initDb();
-	try {
-		const folderr = await core.db.fetchFolderr();
-		if (folderr && keysConfigured) {
-			rl.write("Folderr appears to have been setup previously. Exiting");
-			rl.close();
-			process.exit();
-		}
-	} catch (error: unknown) {
-		if (
-			error instanceof Error &&
-			error.message !==
-				"Folderr DB entry not found, Folderr DB entry is required."
-		) {
-			rl.close();
-			const unknownError =
-				"An error occured during setup. " +
-				"If you find there are no issues relating to this error, " +
-				"please create an issue on our github at" +
-				"https://github.com/Folderr/Folderr/issues with the details below:\n" +
-				`Error message: "${error.message}"\nStack trace?:\n${
-					error.stack ?? "None"
-				}` +
-				"Folderr Setup will now exit.";
-			console.log(unknownError);
-			process.exit();
-		}
-	}
 
 	const owner = await core.db.findUser({ role: "superuser" });
 	rl.write("You're not setup, lets fix that.");
@@ -381,42 +263,6 @@ async function keyGen(
 		const confirm = await confirmDetails(username, email, password);
 		if (confirm === "no") {
 			rl.write('To retry, re-run "npm run setup"');
-			rl.close();
-			process.exit();
-		}
-	}
-
-	if (!keysConfigured) {
-		rl.write(
-			"It appears you have not configured your authorization keys." +
-				" Please follow the prompts to do so.\n",
-		);
-		const location = await getKeyLocation();
-		const keys = await core.Utils.genKeyPair();
-		let actualLocation = location;
-		if (location === "internal") {
-			actualLocation = join(process.cwd(), "internal/keys");
-		}
-
-		const actualPubKey = Buffer.from(keys.publicKey);
-		const actualPrivateKey = Buffer.from(keys.privateKey);
-		const newLocations = locations;
-		newLocations.keyConfigured = true;
-		await fs.writeFile(
-			join(process.cwd(), "/internal/locations.json"),
-			JSON.stringify(newLocations, null, 4),
-		);
-		if (location !== "none") {
-			await fs.writeFile(
-				`${actualLocation}/privateJWT.pem`,
-				actualPrivateKey,
-			);
-		}
-
-		console.log("Creating authorization keys");
-		await core.db.createFolderr(actualPubKey);
-		console.log("Authorization keys created\n");
-		if (!username && !email && !password) {
 			rl.close();
 			process.exit();
 		}

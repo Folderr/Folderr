@@ -1,15 +1,5 @@
-import { type Client, LibsqlError } from "@libsql/client";
-import {
-	and,
-	DrizzleQueryError,
-	desc,
-	eq,
-	inArray,
-	ne,
-	or,
-	type SQL,
-	sql,
-} from "drizzle-orm";
+import type { Client } from "@libsql/client";
+import { and, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { join } from "path";
 import process from "process";
@@ -19,7 +9,6 @@ import type { SQLiteConnection } from "./connection.js";
 import type {
 	ContentCounts,
 	FileFilter,
-	Folderr,
 	Link,
 	LinkFilter,
 	Notification,
@@ -31,26 +20,11 @@ import type {
 	UserFilter,
 	UserWithCounts,
 } from "./db-class";
-import {
-	DatabaseError,
-	DBClass,
-	DBConflictError,
-	FolderrNotSetupError,
-	normalizeInput,
-} from "./db-class.js";
+import { DBClass, normalizeInput } from "./db-class.js";
 import * as auth from "./Schemas/SQLite/auth.js";
 import * as schema from "./Schemas/SQLite/sqlite.js";
 
 const { relations: _relations, ...tables } = schema;
-
-function isDuplicateConstraintError(error: unknown): boolean {
-	const cause = error instanceof DrizzleQueryError ? error.cause : error;
-	return (
-		cause instanceof LibsqlError &&
-		(cause.extendedCode === "SQLITE_CONSTRAINT_UNIQUE" ||
-			cause.extendedCode === "SQLITE_CONSTRAINT_PRIMARYKEY")
-	);
-}
 
 /**
  * A users filter for relational queries (`db.query.owners`). `deleting` checks whether the
@@ -160,64 +134,15 @@ export default class SQLiteDB extends DBClass {
 			await migrate(this.#db, {
 				migrationsFolder: join(process.cwd(), migrationsFolder),
 			});
-			// Pre-flight: Ensure Folderr is setup
-			// Not relevant to setup mode
-			if (!process.env.setup) {
-				await this.fetchFolderr(); // Should be moved outside of engine
-			}
 			this.status = "ok";
 		} catch (error: unknown) {
 			this.status = "offline";
-			if (error instanceof FolderrNotSetupError) {
-				// Folderr isn't setup
-				logger.error(
-					"[FATAL - DB] Folderr Database not configured\nFolderr will terminate",
-				);
-				process.exit(1);
-			}
 			// Not quite sure what happened, lets send that error in case anyone wants to make a github issue about it.
 			logger.error(
 				"[FATAL - DB] SQLite Database Error\nFolderr is unable to work without a database!\nFolderr will terminate",
 			);
 			logger.error(error);
 			process.exit(1);
-		}
-	}
-
-	async fetchFolderr(): Promise<Folderr> {
-		const [folderr] = await this.#db
-			.select()
-			.from(tables.folderr)
-			.where(eq(tables.folderr.id, 1))
-			.limit(1);
-		if (!folderr) throw new FolderrNotSetupError();
-		return folderr;
-	}
-
-	/**
-	 * Creates (and only creates) the Folderr object. Not to be used for updating
-	 *
-	 * @param {Buffer} publicKeyJWT The public key for JWT signing
-	 * @returns {Folderr} Returns the new Folderr object
-	 */
-	async createFolderr(publicKeyJWT: Buffer): Promise<Folderr> {
-		try {
-			const [fldrr] = await this.#db
-				.insert(tables.folderr)
-				.values({ publicKeyJWT, id: 1 })
-				.returning();
-			return fldrr;
-		} catch (error: unknown) {
-			if (isDuplicateConstraintError(error)) {
-				throw new DBConflictError(
-					"Folderr already setup, please update instead",
-					{ cause: error },
-				);
-			}
-			throw new DatabaseError(
-				"Unexpected error occurred while creating Folderr entry",
-				{ cause: error },
-			);
 		}
 	}
 

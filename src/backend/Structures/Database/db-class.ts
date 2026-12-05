@@ -24,10 +24,6 @@ import type { FoldCodesI } from "../Utilities/fold-codes.js";
 import codes from "../Utilities/status-codes.js";
 import type { users as authUsers } from "./Schemas/SQLite/auth.js";
 
-export interface Folderr {
-	publicKeyJWT: Buffer;
-}
-
 export interface Notification {
 	id: string;
 	title: string;
@@ -130,13 +126,6 @@ export class DatabaseError extends FolderrError {
 	}
 }
 
-export class FolderrNotSetupError extends DatabaseError {
-	constructor() {
-		super("Folderr DB entry not found, Folderr DB entry is required.");
-		this.name = "FolderrNotSetupError";
-	}
-}
-
 export class DBConflictError extends DatabaseError {
 	constructor(
 		message: string,
@@ -172,22 +161,6 @@ export abstract class DBClass {
 	async init(): Promise<void> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method init is not implemented!",
-		);
-	}
-
-	/* ---- FOLDERR RELATED METHODS ---- */
-	async createFolderr(publicKeyJWT: Buffer): Promise<Folderr> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method createFolderr is not implemented!",
-		);
-	}
-
-	/**
-	 * @desc The instance's settings. There's only ever one
-	 */
-	async fetchFolderr(): Promise<Folderr> {
-		throw new Error(
-			"DB > NOT IMPLEMENTED - Method fetchFolderr is not implemented!",
 		);
 	}
 
