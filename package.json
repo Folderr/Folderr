@@ -6,6 +6,7 @@
 	"scripts": {
 		"build": "npm run build:backend && npm run build:frontend",
 		"build:tsc": "tsc --build && npm run build:frontend",
+		"build:packages": "tsc -b packages/better-auth-soft-deletions",
 		"build:frontend": "vite build",
 		"build:typecheck": "npm run typecheck && npm run build",
 		"build:backend": "swc . --config-file ./.swcrc --ignore dist/**,node_modules/** --copy-files --out-dir dist/",

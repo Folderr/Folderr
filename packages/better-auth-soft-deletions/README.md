@@ -74,7 +74,7 @@ If onUserDeletion does permanent changes, you will be _**unable to recover the d
 ## Installation
 
 ```sh
-npm install @folderr/better-auth-soft-deletions
+npm install @folderr-dev/better-auth-soft-deletions
 ```
 
 ## Options
@@ -99,7 +99,7 @@ npm install @folderr/better-auth-soft-deletions
 ```ts
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins/admin";
-import { softUserDeletion } from "@folderr/better-auth-soft-deletions";
+import { softUserDeletion } from "@folderr-dev/better-auth-soft-deletions";
 
 export const auth = betterAuth({
 	plugins: [
@@ -135,7 +135,7 @@ auth.api.scrubUser({ body: { userId: string, banned?: boolean } });
 
 ```js
 import { createAuthClient } from "better-auth/client"; // Vanilla Better Auth client, or your framework's client
-import { softUserDeletionClient } from "@folderr/better-auth-soft-deletions/client"
+import { softUserDeletionClient } from "@folderr-dev/better-auth-soft-deletions/client"
 
 export const authClient = createAuthClient({
 	baseURL: "http://localhost:8888",

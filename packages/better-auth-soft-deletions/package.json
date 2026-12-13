@@ -1,5 +1,5 @@
 {
-	"name": "@folderr/better-auth-soft-deletions",
+	"name": "@folderr-dev/better-auth-soft-deletions",
 	"version": "0.1.0",
 	"description": "Plugin for soft-deleting and anonymizing a Better Auth user, including a hook for allowing a user to perform actions during a deletion",
 	"keywords": ["better-auth", "soft", "deletion", "user", "management"],
