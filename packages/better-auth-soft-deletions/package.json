@@ -8,6 +8,7 @@
 		"url": "git+https://github.com/Folderr/Folderr.git",
 		"directory": "packages/better-auth-soft-deletions"
 	},
+	"homepage": "https://github.com/Folderr/Folderr/tree/dev/packages/better-auth-soft-deletions#readme",
 	"publishConfig": {
 		"access": "public"
 	},
