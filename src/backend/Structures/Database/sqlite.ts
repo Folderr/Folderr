@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client";
-import { and, desc, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { join } from "path";
 import process from "process";
@@ -301,27 +301,13 @@ export default class SQLiteDB extends DBClass {
 			// Zero the deleted rows instead of leaving them in the file. Set on this transaction's
 			// connection, since a pragma only reaches the connection it runs on
 			await tx.run(sql`PRAGMA secure_delete = ON`);
-			const [user] = await tx
-				.select({ email: auth.users.email })
-				.from(auth.users)
-				.where(eq(auth.users.id, id));
-			if (!user) return false;
 
-			await tx.delete(auth.sessions).where(eq(auth.sessions.userId, id));
-			await tx.delete(auth.accounts).where(eq(auth.accounts.userId, id));
+			await tx
+				.delete(auth.verifications)
+				.where(eq(auth.verifications.value, id));
 			await tx
 				.delete(auth.apikeys)
 				.where(eq(auth.apikeys.referenceId, id));
-			// Better Auth stores the user's ID as the value of reset-password and delete-account
-			// tokens; some plugins key theirs by the email address instead
-			await tx
-				.delete(auth.verifications)
-				.where(
-					or(
-						eq(auth.verifications.value, id),
-						eq(auth.verifications.identifier, user.email),
-					),
-				);
 			await tx.delete(tables.links).where(eq(tables.links.owner, id));
 			await tx
 				.delete(tables.userNotifications)
@@ -332,23 +318,6 @@ export default class SQLiteDB extends DBClass {
 			await tx
 				.delete(tables.userPrivacyChoices)
 				.where(eq(tables.userPrivacyChoices.userId, id));
-
-			// The row stays as a tombstone: uploads reference it, and it frees the email and username
-			await tx
-				.update(auth.users)
-				.set({
-					email: `deleted+${id}@deleted.invalid`,
-					name: "Deleted user",
-					username: null,
-					displayUsername: null,
-					image: null,
-					emailVerified: false,
-					banned: true,
-					banReason: "This account is deleted",
-					banExpires: null,
-					deletionRequestedAt: null,
-				})
-				.where(eq(auth.users.id, id));
 			return true;
 		});
 	}

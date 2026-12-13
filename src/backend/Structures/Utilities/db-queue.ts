@@ -47,15 +47,22 @@ export default class DbQueue extends EventEmitter {
 
 	readonly #storage: UploadManager;
 
+	readonly #authScrub: (userId: string) => Promise<{ success: boolean }>;
+
 	#stopping: boolean;
 
-	constructor(db: DB, storage: UploadManager) {
+	constructor(
+		db: DB,
+		storage: UploadManager,
+		accountScrub: (userId: string) => Promise<{ success: boolean }>,
+	) {
 		super();
 		this.onGoing = false;
 		this.#db = db;
 		this.#stopping = false;
 		this.#storage = storage;
 		this.#pending = false;
+		this.#authScrub = accountScrub;
 	}
 
 	/**
@@ -96,6 +103,11 @@ export default class DbQueue extends EventEmitter {
 		for (const id of users) {
 			try {
 				await this.#db.scrubUser(id);
+				const { success } = await this.#authScrub(id);
+				if (!success)
+					throw new Error(
+						`Better Auth failed to scrub the user record for ${id}`,
+					);
 			} catch (error: unknown) {
 				logger.error(error, "deletion queue user scrub failed");
 				Sentry.withScope((scope) => {

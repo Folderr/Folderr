@@ -19,7 +19,6 @@ export async function requestDeletion(
 	addDeleter: () => void,
 	userId: string,
 ): Promise<void> {
-	// TODO(human): shut the account out, mark its uploads, then wake the queue
 	await db.markFilesForDeletion(userId);
 	addDeleter(); // AWAKEN, MY CHILD AND DELETE THOSE WHO WISH TO CEASE THEIR EXISTENCE HERE
 }

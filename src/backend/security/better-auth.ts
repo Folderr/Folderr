@@ -1,5 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { softUserDeletion } from "@folderr-dev/better-auth-soft-deletions";
 import { createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { admin, username } from "better-auth/plugins";
@@ -7,15 +8,20 @@ import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
 import * as authSchema from "../Structures/Database/Schemas/SQLite/auth";
 import type { DeletionType } from "../Structures/Utilities/account-deletion";
-import { databaseHooks } from "./auth-hooks";
 import {
 	hashPass,
 	PASSWORDS,
 	passwordChecks,
 	verifyPassword,
 } from "./passwords";
-import { accountDeletion } from "./plugins/deletion";
-import { ac, roles } from "./roles.js";
+import { adminApproval } from "./plugins/adminApproval";
+import {
+	ac,
+	adminRoles,
+	canDeleteRole,
+	roles,
+	type rolesStrings,
+} from "./roles.js";
 
 const SETS_PASSWORD = [
 	"/sign-up/email",
@@ -35,16 +41,17 @@ export function createAuth(
 			? { secret: config.authSecret }
 			: { secrets: config.authSecret };
 
+	const adapter = drizzleAdapter(conn.db, {
+		provider: conn.engine,
+		schema: authSchema,
+		usePlural: true,
+		transaction: true,
+	});
 	return betterAuth({
 		...secretConfig,
 		appName: "Folderr",
 		baseURL: config.url,
-		databaseHooks: databaseHooks,
-		database: drizzleAdapter(conn.db, {
-			provider: conn.engine,
-			schema: authSchema,
-			usePlural: true,
-		}),
+		database: adapter,
 		emailAndPassword: {
 			enabled: true,
 			minPasswordLength: PASSWORDS.MINIMUM_LENGTH,
@@ -88,7 +95,40 @@ export function createAuth(
 					timeWindow: 1000 * 60 * 15, // 15 minutes
 				},
 			}),
-			accountDeletion(onAccountDeletion),
+			adminApproval({
+				roles,
+				adminRoles,
+				enabled: config.signups === 1,
+			}),
+			softUserDeletion({
+				onUserDeletion: async (id, username) => {
+					return onAccountDeletion(
+						id,
+						username ?? "No username provided",
+					);
+				},
+				canDeleteSelf: (role) => {
+					return canDeleteRole(role as unknown as rolesStrings);
+				},
+				canDeleteRole: ({ actorRole, targetRole }) => {
+					if (!targetRole) {
+						return canDeleteRole(
+							actorRole as unknown as rolesStrings,
+						);
+					}
+
+					return canDeleteRole(
+						targetRole as unknown as rolesStrings,
+						actorRole as unknown as rolesStrings,
+					);
+				},
+				deletionMessage: "User deletion success, deleting files",
+				disableAdminBans: true,
+				scrubUser: {
+					enabled: true,
+					state: "deferred",
+				},
+			}),
 		],
 		hooks: {
 			before: createAuthMiddleware(async (ctx) => {
@@ -97,16 +137,6 @@ export function createAuth(
 					if (typeof pass === "string") passwordChecks(pass);
 				}
 			}),
-		},
-		user: {
-			additionalFields: {
-				approved: {
-					type: "boolean",
-					defaultValue: config.signups !== 1,
-					input: false,
-					index: true,
-				},
-			},
 		},
 		advanced: {
 			database: {

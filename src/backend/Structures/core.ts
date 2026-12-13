@@ -228,7 +228,9 @@ export default class Core {
 		this.app.decorate("got", this.got);
 
 		// User Account Deleter. Runs in this process, pausing between batches so requests aren't held up
-		this.#deleter = new DelQueue(this.db, this.storage);
+		this.#deleter = new DelQueue(this.db, this.storage, (id) =>
+			this.app.auth.api.scrubUser({ body: { userId: id } }),
+		);
 
 		this.app.addContentTypeParser(
 			"text/plain",
