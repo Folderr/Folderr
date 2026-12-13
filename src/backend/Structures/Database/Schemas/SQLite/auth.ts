@@ -24,14 +24,22 @@ export const users = sqliteTable(
 		banned: integer("banned", { mode: "boolean" }).default(false),
 		banReason: text("ban_reason"),
 		banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
-		approved: integer("approved", { mode: "boolean" }).default(true),
+		approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
+		approvedBy: text("approved_by").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		approvalInitiallyRequired: integer("approval_initially_required", {
+			mode: "boolean",
+		}),
 		deletionRequestedAt: integer("deletion_requested_at", {
 			mode: "timestamp_ms",
 		}),
+		deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
 	},
 	(table) => [
-		index("users_approved_idx").on(table.approved),
+		index("users_approvedAt_idx").on(table.approvedAt),
 		index("users_deletionRequestedAt_idx").on(table.deletionRequestedAt),
+		index("users_deletedAt_idx").on(table.deletedAt),
 	],
 );
 
@@ -140,10 +148,21 @@ export const apikeys = sqliteTable(
 	],
 );
 
+export const bannedEmails = sqliteTable("banned_emails", {
+	id: text("id").primaryKey(),
+	emailHash: text("email_hash").notNull().unique(),
+	reason: text("reason"),
+	createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const authRelations = defineRelationsPart(
-	{ users, sessions, accounts, verifications, apikeys },
+	{ users, sessions, accounts, verifications, apikeys, bannedEmails },
 	(r) => ({
 		users: {
+			user: r.one.users({
+				from: r.users.approvedBy,
+				to: r.users.id,
+			}),
 			sessions: r.many.sessions({
 				from: r.users.id,
 				to: r.sessions.userId,
