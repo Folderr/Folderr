@@ -1,9 +1,11 @@
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/admin/access";
+import { necessaryStatements } from "./plugins/adminApproval";
 
 const statement = {
 	...defaultStatements,
 	content: ["create", "update", "delete", "share"],
+	user: [...defaultStatements.user, ...necessaryStatements.user],
 } as const;
 
 export const ac = createAccessControl(statement);
@@ -15,7 +17,7 @@ const user = ac.newRole({
 });
 
 const admin = ac.newRole({
-	user: ["ban", "list", "delete", "get"], // What can an admin do to a user?
+	user: ["ban", "list", "delete", "get", "approve"], // What can an admin do to a user?
 	content: ["update"], // Allow modification of user content
 });
 
