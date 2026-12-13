@@ -5,7 +5,7 @@
 	"keywords": ["better-auth", "soft", "deletion", "user", "management"],
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Folderr/Folderr",
+		"url": "git+https://github.com/Folderr/Folderr.git",
 		"directory": "packages/better-auth-soft-deletions"
 	},
 	"publishConfig": {
@@ -18,7 +18,7 @@
 	"main": "lib/index.js",
 	"scripts": {
 		"test": "echo \"Error: no test specified\" && exit 1",
-		"build": "tsc --build tsconfig.json",
+		"build": "tsc -b tsconfig.json --clean && tsc -b tsconfig.json",
 		"prepublishOnly": "npm run build"
 	},
 	"peerDependencies": {
