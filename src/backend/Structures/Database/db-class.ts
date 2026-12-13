@@ -186,12 +186,8 @@ export abstract class DBClass {
 
 	/**
 	 * @desc One page of accounts by creation time, with each one's content counts.
-	 * approved: false lists the signups waiting for an admin
 	 */
-	async listUsers(
-		page: PageOptions,
-		filter?: { approved?: boolean },
-	): Promise<UserWithCounts[]> {
+	async listUsers(page: PageOptions): Promise<UserWithCounts[]> {
 		throw new Error(
 			"DB > NOT IMPLEMENTED - Method listUsers is not implemented!",
 		);

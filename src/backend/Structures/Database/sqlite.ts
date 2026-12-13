@@ -203,16 +203,10 @@ export default class SQLiteDB extends DBClass {
 		return rows.map((user) => user.id);
 	}
 
-	async listUsers(
-		page: PageOptions,
-		filter?: { approved?: boolean },
-	): Promise<UserWithCounts[]> {
+	async listUsers(page: PageOptions): Promise<UserWithCounts[]> {
 		const { where, orderBy, limit, reverse } = toSQLPage(page);
 		const rows = await this.#db.query.owners.findMany({
-			where:
-				filter?.approved === undefined
-					? where
-					: { ...where, approved: filter.approved },
+			where,
 			orderBy,
 			limit,
 			extras: {

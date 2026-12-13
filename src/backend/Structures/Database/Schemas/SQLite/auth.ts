@@ -1,5 +1,11 @@
 import { defineRelationsPart, sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+	type AnySQLiteColumn,
+	index,
+	integer,
+	sqliteTable,
+	text,
+} from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable(
 	"users",
@@ -25,9 +31,12 @@ export const users = sqliteTable(
 		banReason: text("ban_reason"),
 		banExpires: integer("ban_expires", { mode: "timestamp_ms" }),
 		approvedAt: integer("approved_at", { mode: "timestamp_ms" }),
-		approvedBy: text("approved_by").references(() => users.id, {
-			onDelete: "set null",
-		}),
+		approvedBy: text("approved_by").references(
+			(): AnySQLiteColumn => users.id,
+			{
+				onDelete: "set null",
+			},
+		),
 		approvalInitiallyRequired: integer("approval_initially_required", {
 			mode: "boolean",
 		}),
