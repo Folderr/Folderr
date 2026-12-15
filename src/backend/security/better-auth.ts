@@ -7,6 +7,7 @@ import { admin, username } from "better-auth/plugins";
 import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
 import * as authSchema from "../Structures/Database/Schemas/SQLite/auth";
+import type Emailer from "../Structures/emailer.js";
 import type { DeletionType } from "../Structures/Utilities/account-deletion";
 import {
 	hashPass,
@@ -35,6 +36,7 @@ export function createAuth(
 	conn: Connection,
 	config: Config["server"],
 	onAccountDeletion: DeletionType,
+	emailer?: Emailer,
 ) {
 	const secretConfig =
 		typeof config.authSecret === "string"
@@ -52,6 +54,18 @@ export function createAuth(
 		appName: "Folderr",
 		baseURL: config.url,
 		database: adapter,
+		emailVerification: {
+			sendVerificationEmail:
+				emailer !== undefined
+					? async ({ user, url }) =>
+							void emailer?.verifyEmail(
+								user.email,
+								url,
+								user.name,
+							)
+					: undefined,
+			sendOnSignUp: true,
+		},
 		emailAndPassword: {
 			enabled: true,
 			minPasswordLength: PASSWORDS.MINIMUM_LENGTH,
@@ -59,6 +73,17 @@ export function createAuth(
 			requireEmailVerification: config.signups === 2, // Signup mode 2 indicates a user must verify their email
 			autoSignIn: config.signups !== 1,
 			revokeSessionsOnPasswordReset: true,
+			sendResetPassword:
+				emailer !== undefined
+					? async ({ user, url }) => {
+							void emailer.forgotPasswordEmail(
+								user.email,
+								url,
+								user.name,
+								config.url,
+							);
+						}
+					: undefined,
 			password: {
 				hash: hashPass,
 				verify: verifyPassword,
