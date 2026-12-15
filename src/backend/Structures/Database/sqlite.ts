@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client";
-import { and, desc, eq, inArray, ne, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import { join } from "path";
 import process from "process";
