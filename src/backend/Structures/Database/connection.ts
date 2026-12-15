@@ -6,12 +6,21 @@
  * Migrations, PRAGMAs and the setup check stay in the engine's init().
  */
 
-import { type Client, createClient } from "@libsql/client";
+import {
+	type Client,
+	createClient,
+	type InStatement,
+	type Transaction,
+	type TransactionMode,
+} from "@libsql/client";
+import * as Sentry from "@sentry/node";
 import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import { mkdirSync } from "fs";
 import { dirname, resolve } from "path";
 import { fileURLToPath } from "url";
 import type { Config } from "../../handlers/config-handler.js";
+import logger from "../logger.js";
+import { Mutex } from "../Utilities/lock.js";
 import { DatabaseError } from "./db-class.js";
 import { authRelations } from "./Schemas/SQLite/auth.js";
 import { relations as folderrRelations } from "./Schemas/SQLite/sqlite.js";
@@ -55,14 +64,174 @@ function connectSQLite(config: Config["db"]): SQLiteConnection {
 	}
 
 	// The client keeps a pool of connections, and a pragma only reaches the connection it ran on,
-	// so the busy timeout goes through the client: it applies to every connection, and waits up
-	// to 10s for a lock instead of failing with SQLITE_BUSY
-	const client = createClient({ url, authToken, timeout: 10_000 });
+	// The proxied client is simply the client with a mutex lock on transactions so nothing can be done out of sync
+	// and cause a deadlock
+	const raw = createClient({
+		url,
+		authToken,
+		timeout: 10_000,
+		concurrency: 1,
+	});
+	const createProxiedClient = () => {
+		const mutex = new Mutex({
+			warnAfterMs: 1000,
+			onSlowHold: (hold) => {
+				const held = Math.round(hold.heldMs / 10) / 100;
+				const waited = Math.round(hold.waitedMs / 10) / 100;
+				if (
+					hold.phase === "released" &&
+					!hold.label.startsWith("migrate")
+				) {
+					logger.warn(
+						`Slow transaction on database lock ${hold.label} - Time taken ${held}s - Time waited ${waited}s`,
+					);
+				}
+
+				if (hold.phase === "held" && hold.critical) {
+					logger.error(
+						`Folderr is running an incredibly long database lock ${hold.label} - Held for ${held}s - Requests are likely being dropped\nRecommendation: Investigate the database, server, and check for issues at github.com/Folderr/Folderr, if no issues are found create one`,
+					);
+					Sentry.captureMessage(
+						`Folderr is running an incredibly long running database lock; Requests are being dropped\nRecommendation: Investigate the database, server, and check for issues at github.com/Folderr/Folderr, if no issues are found create one`,
+						{
+							level: "fatal",
+							extra: {
+								critical: true,
+								held,
+								waited,
+								label: hold.label,
+							},
+						},
+					);
+				} else if (hold.phase === "held") {
+					logger.warn(
+						`Folderr has a long running database lock ${hold.label} - Held for ${held}s - Requests may be being dropped\nRecommendation: Investigate the database and your server`,
+					);
+					Sentry.captureMessage(
+						"Folderr has a long running database lock - Requests may be being dropped\nRecommendation: Investigate the database and your server",
+						{
+							level: "warning",
+							extra: {
+								critical: false,
+								heldSeconds: held,
+								waitedSeconds: waited,
+								label: hold.label,
+							},
+						},
+					);
+				}
+			},
+		});
+		// What a slow-hold report names: the start of the SQL, without its arguments
+		const describe = (statement: InStatement | string) => {
+			const sql =
+				typeof statement === "string" ? statement : statement.sql;
+			return sql.replace(/\s+/g, " ").trim().slice(0, 80);
+		};
+
+		const batch = (statements: InStatement[], mode?: TransactionMode) => {
+			return mutex.exclusiveRun(() => {
+				return raw.batch(statements, mode);
+			}, `batch(${statements.length})`);
+		};
+
+		const execute = async (
+			statement: InStatement | string,
+			args?: string[],
+		) => {
+			return mutex.exclusiveRun(() => {
+				if (typeof statement === "string")
+					return raw.execute(statement, args);
+				return raw.execute(statement);
+			}, describe(statement));
+		};
+
+		const executeMultiple = async (statements: string) => {
+			return mutex.exclusiveRun(() => {
+				return raw.executeMultiple(statements);
+			}, describe(statements));
+		};
+
+		const transaction = async (mode?: TransactionMode) => {
+			const release = await mutex.lock(
+				`transaction(${mode ?? "deferred"})`,
+			);
+			let tx: Transaction;
+			try {
+				tx = await raw.transaction(mode);
+			} catch (error: unknown) {
+				release();
+				throw error;
+			}
+
+			let released = false;
+			const done = () => {
+				if (!released) {
+					released = true;
+					release();
+				}
+			};
+
+			return new Proxy(tx, {
+				get(target, key, receiver) {
+					const val = Reflect.get(target, key, receiver);
+					if (
+						typeof key === "string" &&
+						["commit", "rollback"].includes(key)
+					) {
+						return async () => {
+							try {
+								return await val.call(target);
+							} finally {
+								done();
+							}
+						};
+					}
+					if (key === "close") {
+						return () => {
+							try {
+								return val.call(target);
+							} finally {
+								done();
+							}
+						};
+					}
+
+					if (typeof val === "function") return val.bind(target);
+					return val;
+				},
+			});
+		};
+
+		const migrate = async (statements: InStatement[]) => {
+			return mutex.exclusiveRun(() => {
+				return raw.migrate(statements);
+			}, `migrate(${statements.length})`);
+		};
+
+		const protectedActions = {
+			migrate,
+			transaction,
+			execute,
+			executeMultiple,
+			batch,
+		};
+		return new Proxy(raw, {
+			get(target, key, receiver) {
+				if (key in protectedActions)
+					return protectedActions[
+						key as keyof typeof protectedActions
+					];
+				return Reflect.get(target, key, receiver);
+			},
+		});
+	};
+	const clientWithLock = createProxiedClient();
 	return {
 		engine: "sqlite",
 		url,
-		client,
-		db: drizzle({ client, relations: sqliteRelations }),
+		client: clientWithLock,
+		db: drizzle({ client: clientWithLock, relations: sqliteRelations }),
 	};
 }
 
