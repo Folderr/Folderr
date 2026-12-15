@@ -22,7 +22,7 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"format": "biome format --write .",
-		"typecheck": "tsc --noEmit --skipLibCheck && vue-tsc --noEmit -p src/frontend && tsc -b packages/better-auth-soft-deletions",
+		"typecheck": "tsc -b packages/better-auth-soft-deletions && tsc --noEmit --skipLibCheck && vue-tsc --noEmit -p src/frontend",
 		"installdev": "npm i -D && lefthook install"
 	},
 	"type": "module",
