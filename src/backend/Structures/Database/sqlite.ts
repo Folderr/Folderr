@@ -121,6 +121,7 @@ export default class SQLiteDB extends DBClass {
 				// WAL lets reads run during a write. FULL flushes every commit to disk (about 2ms each),
 				// so a power cut can't lose one
 				await this.#client.executeMultiple(`
+					PRAGMA secure_delete = ON;
 					PRAGMA journal_mode = WAL;
 					PRAGMA synchronous = FULL;
 					PRAGMA foreign_keys = ON;
@@ -292,10 +293,6 @@ export default class SQLiteDB extends DBClass {
 
 	async scrubUser(id: string): Promise<boolean> {
 		return this.#db.transaction(async (tx) => {
-			// Zero the deleted rows instead of leaving them in the file. Set on this transaction's
-			// connection, since a pragma only reaches the connection it runs on
-			await tx.run(sql`PRAGMA secure_delete = ON`);
-
 			await tx
 				.delete(auth.verifications)
 				.where(eq(auth.verifications.value, id));

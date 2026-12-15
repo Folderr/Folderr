@@ -108,7 +108,7 @@ export function createAuth(
 					);
 				},
 				canDeleteSelf: (role) => {
-					return canDeleteRole(role as unknown as rolesStrings);
+					return role !== "superuser";
 				},
 				canDeleteRole: ({ actorRole, targetRole }) => {
 					if (!targetRole) {
