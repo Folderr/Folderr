@@ -178,35 +178,9 @@
 						<h2 class="text-text text-md font-info">
 							ShareX configuration
 						</h2>
-						<div
-							class="bg-secondary-bg rounded-md p-4 truncate font-input text-sm"
-						>
-							<code
-								>{<br />
-								&emsp;&emsp;"Version": "14.0.1",<br />
-								&emsp;&emsp;"Name": "{{
-									url
-										.replace(/http(s)?:\/\//, "")
-										.replace(/:[0-9]{0,6}/, "")
-								}}
-								Image Host",<br />
-								&emsp;&emsp;"DestinationType": "ImageUploader,
-								TextUploader, FileUploader",<br />
-								&emsp;&emsp;"RequestMethod": "POST",<br />
-								&emsp;&emsp;"RequestURL": "{{
-									url
-								}}/api/file",<br />
-								&emsp;&emsp;"Headers": {<br />
-								&emsp;&emsp;&emsp;&emsp;"authorization": "{{
-									tokenInfo.token
-								}}"<br />
-								&emsp;&emsp;},<br />
-								&emsp;&emsp;"Body": "MultipartFormData",<br />
-								&emsp;&emsp;"FileFormName": "image"<br />
-								}<br />
-							</code>
-							<!-- I must say. That is a rather annoying break of style.-->
-						</div>
+						<pre
+							class="bg-secondary-bg rounded-md p-4 overflow-x-auto font-input text-sm"
+						><code>{{ sharexConfigText }}</code></pre>
 						<!-- Client side ability to download or copy the config. -->
 						<div class="flex space-x-2">
 							<button
@@ -1213,48 +1187,41 @@ const scrollToTop = () => {
 	}
 };
 
+// One config feeds the preview, the copy and the download, so they can't drift apart.
+// Matches the server's ShareXConfigurator (src/backend/Structures/Utilities/sharex-configurator.ts).
+const hostName = computed(() => new URL(url.value).hostname);
+const sharexConfig = computed(() => ({
+	Version: "14.0.0",
+	Name: `${hostName.value} Image Host`,
+	DestinationType: "ImageUploader, TextUploader, FileUploader",
+	RequestMethod: "POST",
+	RequestURL: `${url.value}/api/file`,
+	Headers: {
+		"x-api-key": tokenInfo.token,
+	},
+	Body: "MultipartFormData",
+	FileFormName: "file",
+	URL: "{response}",
+}));
+const sharexConfigText = computed(() =>
+	JSON.stringify(sharexConfig.value, null, 2),
+);
+
 const downloadSharexConfig = () => {
-	const config = JSON.stringify({
-		Version: "14.0.1",
-		Name: `${url.value.replace(/http(s)?:\/\//, "").replace(/:[0-9]{0,6}/, "")} Image Host`,
-		DestinationType: "ImageUploader, TextUploader, FileUploader",
-		RequestMethod: "POST",
-		RequestURL: `${url.value}/api/file`,
-		Headers: {
-			"x-api-key": tokenInfo.token,
-		},
-		Body: "MultipartFormData",
-		FileFormName: "Image",
-	});
-	const bytes = new TextEncoder().encode(config);
-	const blob = new Blob([bytes], {
+	const blob = new Blob([sharexConfigText.value], {
 		type: "application/json;charset=utf-8",
 	});
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(blob);
-	link.download = `${url.value
-		.replace(/http(s)?:\/\//, "")
-		.replace(/:[0-9]{0,6}/, "")} Folderr ShareXConfig.sxcu`;
+	link.download = `${hostName.value} Folderr ShareXConfig.sxcu`;
 	link.click();
-	URL.revokeObjectURL(link.href);
-	document.removeChild(link);
+	// Revoking in the same tick can cancel the download in some browsers
+	setTimeout(() => URL.revokeObjectURL(link.href), 0);
 	sne.value?.addSuccess("Downloading Config!");
 };
 
 const copySharexConfig = async () => {
-	const config = JSON.stringify({
-		Version: "14.0.1",
-		Name: `${url.value.replace(/http(s)?:\/\//, "").replace(/:[0-9]{0,6}/, "")} Image Host`,
-		DestinationType: "ImageUploader, TextUploader, FileUploader",
-		RequestMethod: "POST",
-		RequestURL: `${url.value}/api/file`,
-		Headers: {
-			"x-api-key": tokenInfo.token,
-		},
-		Body: "MultipartFormData",
-		FileFormName: "Image",
-	});
-	await navigator.clipboard.writeText(config);
+	await navigator.clipboard.writeText(sharexConfigText.value);
 	sne.value?.addSuccess("Copied Config!");
 };
 
