@@ -101,7 +101,7 @@
 </template>
 
 <script setup lang="ts">
-import * as API from "fldrr-web-sdk";
+import * as API from "@folderr-dev/sdk";
 import { onMounted, type Ref, ref } from "vue";
 import Spinner from "../../components/Spinner.vue";
 

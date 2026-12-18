@@ -402,6 +402,7 @@
 </template>
 
 <script setup lang="ts">
+import * as newAPI from "@folderr-dev/sdk";
 import {
 	Dialog,
 	DialogDescription,
@@ -425,7 +426,6 @@ import {
 	UserAddIcon,
 	XIcon,
 } from "@heroicons/vue/solid";
-import * as newAPI from "fldrr-web-sdk";
 import { onMounted, ref, watch } from "vue";
 import AdminButton from "../../components/Admin-Button.vue";
 import AdminSidebar from "../../components/Admin-Sidebar.vue";
