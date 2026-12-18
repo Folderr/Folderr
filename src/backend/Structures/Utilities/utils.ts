@@ -53,7 +53,6 @@ const apiresponse: JTDSchemaType<ApiResponse> = {
 const apiparse = ajv.compileParser(apiresponse);
 
 const sleep = promisify(setTimeout);
-const generateKeyPair = promisify(crypto.generateKeyPair);
 
 /**
  * @param {Folderr} core The Core of the project
@@ -99,34 +98,6 @@ class Utils {
 	// Taken from https://github.com/Khaazz/AxonCore/blob/d597089b80615fdd5ceab8f0a1b1d83f70fc5187/src/Utility/Utils.js#L355
 	async sleep(ms: number): Promise<void> {
 		await sleep(ms);
-	}
-
-	/**
-	 * Generates a RSA2048 private & public key pair
-	 * @param {string} [passphrase] The passphrase for the private key
-	 */
-	async genKeyPair(
-		passphrase?: string,
-	): Promise<{ privateKey: string; publicKey: string }> {
-		const privateKeyEncoding: {
-			format: "pem";
-			cipher?: string;
-			passphrase?: string;
-			type: "pkcs8";
-		} = { format: "pem", type: "pkcs8" };
-		if (passphrase) {
-			privateKeyEncoding.cipher = "aes256";
-			privateKeyEncoding.passphrase = passphrase;
-		}
-
-		return generateKeyPair("rsa", {
-			modulusLength: 2048,
-			publicKeyEncoding: {
-				format: "pem",
-				type: "spki",
-			},
-			privateKeyEncoding,
-		});
 	}
 
 	/**

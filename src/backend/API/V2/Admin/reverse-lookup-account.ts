@@ -112,7 +112,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				code: core.codes.ok,
 				message: {
 					id: user.id,
-					username: user.username,
+					username: user.username ?? user.name,
 					createdAt: user.createdAt.getTime(),
 					contentMarkedForDeletion:
 						"markedForDeletion" in out

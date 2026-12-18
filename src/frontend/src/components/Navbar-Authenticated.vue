@@ -191,7 +191,7 @@ import {
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useUserStore } from "../stores/user.js";
-import * as api from "../wrappers/api.js";
+import { client as authClient } from "../wrappers/authClient";
 
 const emit = defineEmits<(e: "error", error: Error | string) => void>();
 
@@ -204,20 +204,16 @@ const admin = ref(store.admin);
 const showMenu = ref(false);
 
 const logout = async (): Promise<void> => {
-	const output = await api.logout();
+	const { error } = await authClient.signOut();
 
-	if (output.success) {
-		store.clear();
-		await router.push("/");
+	if (error) {
+		const message = error.message ?? error.statusText;
+		console.log(`Logout Error: ${message}`);
+		emit("error", message);
 		return;
 	}
 
-	if (output.error instanceof Error) {
-		console.log(`Logout Error: ${output.error.message}`);
-		emit("error", output.error);
-	} else if (typeof output.error === "string") {
-		console.log(`Logout Error: ${output.error}`);
-		emit("error", output.error);
-	}
+	store.clear();
+	await router.push("/");
 };
 </script>

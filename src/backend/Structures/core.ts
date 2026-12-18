@@ -32,6 +32,7 @@ import pkg from "../../../package.json" with { type: "json" };
 // Handlers
 import { type Config, loadConfig } from "../handlers/config-handler.js";
 import { Emailer, Regexs, codes as StatusCodes, Utils } from "../internals.js";
+import { type Connection, connect } from "./Database/connection.js";
 import pickdb from "./Database/pick.js";
 import DelQueue from "./Utilities/db-queue.js";
 
@@ -100,6 +101,9 @@ const debugLevelMap = new Map<debugLevels, string>([
 
 export default class Core {
 	public readonly db: DBClass;
+
+	/** The open database connection, for code that needs Drizzle itself (Better Auth) */
+	public readonly connection: Connection;
 
 	public app: FastifyInstance;
 
@@ -194,7 +198,9 @@ export default class Core {
 		this.app.decorate("storage", this.storage);
 
 		// Init db
-		this.db = pickdb(this.#dbConfig); // Time to abuse Node. :)
+		// Built now, without waiting: Better Auth needs the same connection. initDb() migrates it
+		this.connection = connect(this.#dbConfig);
+		this.db = pickdb(this.connection);
 		this.listening = false;
 
 		this.regexs = new Regexs();
@@ -222,7 +228,9 @@ export default class Core {
 		this.app.decorate("got", this.got);
 
 		// User Account Deleter. Runs in this process, pausing between batches so requests aren't held up
-		this.#deleter = new DelQueue(this.db, this.storage);
+		this.#deleter = new DelQueue(this.db, this.storage, (id) =>
+			this.app.auth.api.scrubUser({ body: { userId: id } }),
+		);
 
 		this.app.addContentTypeParser(
 			"text/plain",
@@ -357,7 +365,12 @@ export default class Core {
 
 		await this.app.register(cookie);
 
-		await this.app.register(SecureCorePlugin);
+		await this.app.register(SecureCorePlugin, {
+			connection: this.connection,
+			config: this.config,
+			addDeleter: () => this.addDeleter(),
+			emailer: this.emailer,
+		});
 
 		// Graceful shutdown waits until this set is empty (see shutdownServer). The raw response's
 		// "close" fires once it's finished or the client has gone, including for requests the
@@ -462,8 +475,8 @@ export default class Core {
 		// obs.disconnect();
 	}
 
-	addDeleter(userID: string): void {
-		this.#deleter.add(userID);
+	addDeleter(): void {
+		this.#deleter.add();
 	}
 
 	/**
@@ -606,7 +619,7 @@ export default class Core {
 	async initDb(): Promise<void> {
 		this.logger.debug("Init DB");
 		// Again, neglecting this potential error to handle elsewhere
-		return this.db.init(this.#dbConfig);
+		return this.db.init();
 	}
 
 	async initStorage(): Promise<void> {

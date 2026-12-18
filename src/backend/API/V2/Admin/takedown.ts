@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Core } from "../../../internals.js";
-import type { User } from "../../../Structures/Database/db-class.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
+import type { ReportUser } from "../../../Structures/plugins/errorHandler.js";
 import { routeType } from "../../../Structures/Utilities/upload-types.js";
 
 const path = "/content/:type/:id";
@@ -33,7 +33,7 @@ async function notifyOwner(
 	owner: string,
 	id: string,
 	type: string,
-	admin: User,
+	admin: ReportUser,
 ): Promise<void> {
 	if (!core.emailer.active) {
 		return;
@@ -47,7 +47,12 @@ async function notifyOwner(
 	try {
 		const url = await core.Utils.determineHomeURL(request);
 		await core.emailer.takedown(
-			{ email: user.email, username: user.username, id, type },
+			{
+				email: user.email,
+				username: user.username ?? user.name,
+				id,
+				type,
+			},
 			url,
 		);
 	} catch (error: unknown) {
@@ -62,7 +67,7 @@ async function takedownFile(
 	core: Core,
 	id: string,
 	request: TakedownRequest,
-	admin: User,
+	admin: ReportUser,
 ): Promise<TakedownResult> {
 	// Delete the file atomically
 	const del = await core.Utils.purgeFileAtomically(id);
@@ -94,7 +99,7 @@ async function takedownLink(
 	core: Core,
 	id: string,
 	request: TakedownRequest,
-	admin: User,
+	admin: ReportUser,
 ): Promise<TakedownResult> {
 	const del = await core.db.findAndDeleteLink({ id });
 	if (!del) {

@@ -402,6 +402,7 @@
 </template>
 
 <script setup lang="ts">
+import * as newAPI from "@folderr-dev/sdk";
 import {
 	Dialog,
 	DialogDescription,
@@ -425,7 +426,6 @@ import {
 	UserAddIcon,
 	XIcon,
 } from "@heroicons/vue/solid";
-import * as newAPI from "fldrr-web-sdk";
 import { onMounted, ref, watch } from "vue";
 import AdminButton from "../../components/Admin-Button.vue";
 import AdminSidebar from "../../components/Admin-Sidebar.vue";
@@ -433,6 +433,8 @@ import FlexibleModal from "../../components/Modals/NewFlexible.vue";
 import NavbarAuthenticated from "../../components/Navbar-Authenticated.vue";
 import SuccessNError from "../../components/Success-N-Error.vue";
 import { useUserStore } from "../../stores/user.js";
+import { hasRoles } from "../../utils/permissions";
+import { client as authClient } from "../../wrappers/authClient.js";
 
 const api = newAPI.setup();
 
@@ -472,17 +474,17 @@ const reasonDelete = async (
 		return;
 	}
 
-	const output = await api.Admin.user.deleteAccount(user.id, reason);
-	if (output.error ?? !output.success) {
-		if (output.error instanceof Error && sne.value) {
-			sne.value.addError(output.error.message);
-		} else if (sne.value && !(output.error instanceof Error)) {
-			sne.value.addError(output.error ?? "Unknown Error");
-		}
+	// Soft removal: the account is marked now and its files are removed by the deletion queue
+	const { error } = await authClient.admin.softRemoveUser({
+		userId: user.id,
+		reason,
+	});
+	if (error) {
+		sne.value?.toError(error);
 		return;
-	} else if (sne.value) {
-		sne.value.addSuccess(`Deleted ${user.username}`);
 	}
+
+	sne.value?.addSuccess(`Deleted ${user.username}`);
 
 	userList.value = userList.value?.filter(
 		(localUser) => localUser.id !== user.id,
@@ -568,16 +570,16 @@ const reasonBan = async (user: FilteredUsers, reason: string | undefined) => {
 		return;
 	}
 
-	const output = await api.Admin.user.banUser(user.id, reason);
-	if (output.error ?? !output.success) {
-		if (output.error instanceof Error && sne.value) {
-			sne.value.addError(output.error.message);
-		} else if (sne.value && !(output.error instanceof Error)) {
-			sne.value.addError(output.error ?? "Unknown Error");
-		}
-	} else if (sne.value) {
-		sne.value.addSuccess(`Banned ${user.username}`);
+	const { error } = await authClient.admin.softBanUser({
+		userId: user.id,
+		reason,
+	});
+	if (error) {
+		sne.value?.toError(error);
+		return;
 	}
+
+	sne.value?.addSuccess(`Banned ${user.username}`);
 
 	userList.value = userList.value?.filter(
 		(localUser) => localUser.id !== user.id,
@@ -619,22 +621,17 @@ const reasonDemote = async (
 		return;
 	}
 
-	const output = await api.Manage.admin.demoteAdmin(user.id, reason);
-	if (!output) {
-		console.error("No error");
-		console.log(output);
+	// Better Auth's setRole takes no reason, so the reason is only asked for, not stored
+	const { error } = await authClient.admin.setRole({
+		userId: user.id,
+		role: "user",
+	});
+	if (error) {
+		sne.value?.toError(error);
+		return;
 	}
 
-	// Const output = await managementAPI.demoteUserToAdmin(user.id, reason);
-	if (output.error ?? !output.success) {
-		if (output.error instanceof Error && sne.value) {
-			sne.value.addError(output.error.message);
-		} else if (sne.value && !(output.error instanceof Error)) {
-			sne.value.addError(output.error ?? "Unknown Error");
-		}
-	} else if (sne.value) {
-		sne.value.addSuccess(`Demoted ${user.username}`);
-	}
+	sne.value?.addSuccess(`Demoted ${user.username}`);
 
 	const index = userList.value?.indexOf(user);
 	if (userList.value && index) {
@@ -689,8 +686,9 @@ const openUserDialog = (
 
 function canModifyUser(user: FilteredUsers) {
 	if (!user) return false;
-	if (store.owner && user.role !== "owner") return true;
-	if (store.admin && !["owner", "admin"].includes(user.role)) {
+	if (user.id === store.id) return false;
+	if (store.owner && !hasRoles(user.role, ["superuser"])) return true;
+	if (store.admin && !hasRoles(user.role, ["admin", "superuser"])) {
 		return true;
 	}
 
@@ -802,28 +800,13 @@ async function promoteUser(id: string): Promise<boolean | Error> {
 		throw new Error("User Not Found");
 	}
 
-	const output = await api.Manage.admin.promoteUserToAdmin(id);
-	if (!output) {
-		console.error("No error");
-		console.log(output);
-	}
-
-	// Const output = await managementAPI.promoteUserToAdmin(id);
-	if (output.error ?? !output.success) {
-		console.log(output.error ?? "Unknown Error");
-		if (output.error instanceof Error) {
-			if (sne.value) {
-				sne.value.addError(output.error.message);
-			}
-
-			throw output.error;
-		}
-
-		if (sne.value) {
-			sne.value.addError(output.error);
-		}
-
-		throw new Error(output.error ?? "Unknown Error");
+	const { error } = await authClient.admin.setRole({
+		userId: id,
+		role: "admin",
+	});
+	if (error) {
+		sne.value?.toError(error);
+		throw new Error(error.message ?? error.statusText);
 	}
 
 	if (sne.value) {
@@ -886,7 +869,6 @@ async function acceptUser(id: string): Promise<boolean | Error> {
 	await loadUsers();
 	await loadVerifyingUsers();
 
-	console.log(output.output);
 	return true;
 }
 
@@ -901,6 +883,5 @@ onMounted(async () => {
 	}
 
 	await loadUsers();
-	await api.Admin.general.getBans();
 });
 </script>

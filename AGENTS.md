@@ -25,8 +25,8 @@ Don't change the shape or behavior of routes unless absolutely needed and you ha
 - Node version >= 22.12
 - `npm ci` Install dependencies
 - `npm run build` Build Folderr
-- Copy `configs.example` to `configs`
-- `npm run setup` An interactive prompt for setting up Folderr. Pass in prompted `folderr_username`, `folderr_password`, and `folderr_email` env variables and interactively enter `internal` (recommended) for key generation. Alternatively to the interactive key generation, generate your own keys according to `src/backend/security/keys.ts` policy and **_always_** provide it to Folderr when running, as `PRIVATE_KEY`. (Must provide `PUBLIC_KEY` during setup)
+- Copy `configs.example` to `configs`, and fill in `authSecret` and `mirrorSecret` in `server.yaml` (two different values, e.g. from `openssl rand -base64 32`)
+- `npm run setup` An interactive prompt for setting up Folderr: it creates the superuser. Pass the prompted `folderr_username`, `folderr_password` and `folderr_email` as env variables to skip the prompts
 
 ## Layout
 

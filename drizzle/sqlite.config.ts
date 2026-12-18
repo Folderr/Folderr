@@ -1,7 +1,9 @@
 import { defineConfig } from "drizzle-kit";
 
+const basePath = "./src/backend/Structures/Database/Schemas/SQLite";
+
 export default defineConfig({
 	out: "./drizzle/sqlite",
-	schema: "./src/backend/Structures/Database/Schemas/SQLite/sqlite.ts",
+	schema: [`${basePath}/sqlite.ts`, `${basePath}/auth.ts`],
 	dialect: "sqlite",
 });

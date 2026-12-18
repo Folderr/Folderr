@@ -1,0 +1,15 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"rootDir": "src",
+		"outDir": "lib",
+		"tsBuildInfoFile": "./node_modules/.cache/tsc/better-auth-soft-deletions.tsbuildinfo",
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
+		"skipLibCheck": true,
+		"inlineSourceMap": false,
+		"inlineSources": false,
+		"sourceRoot": ""
+	},
+	"include": ["src/"]
+}

@@ -1,0 +1,41 @@
+{
+	"name": "@folderr-dev/better-auth-soft-deletions",
+	"version": "0.1.2",
+	"description": "Plugin for soft-deleting and anonymizing a Better Auth user, including a hook for allowing a user to perform actions during a deletion",
+	"keywords": ["better-auth", "soft", "deletion", "user", "management"],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Folderr/Folderr.git",
+		"directory": "packages/better-auth-soft-deletions"
+	},
+	"homepage": "https://github.com/Folderr/Folderr/tree/dev/packages/better-auth-soft-deletions#readme",
+	"publishConfig": {
+		"access": "public"
+	},
+	"files": ["lib"],
+	"license": "MIT",
+	"author": "Folderr",
+	"type": "module",
+	"main": "lib/index.js",
+	"scripts": {
+		"test": "echo \"Error: no test specified\" && exit 1",
+		"build": "tsc -b tsconfig.json --clean && tsc -b tsconfig.json",
+		"prepublishOnly": "npm run build"
+	},
+	"peerDependencies": {
+		"@better-auth/core": "^1.7.29",
+		"@better-auth/utils": "^0.4.2 || ^0.5.0",
+		"better-auth": "^1.7.29",
+		"zod": "^4.6.7"
+	},
+	"exports": {
+		".": {
+			"types": "./lib/index.d.ts",
+			"import": "./lib/index.js"
+		},
+		"./client": {
+			"types": "./lib/client.d.ts",
+			"import": "./lib/client.js"
+		}
+	}
+}

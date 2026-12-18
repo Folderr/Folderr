@@ -7,6 +7,7 @@ import {
 	PAGINATION_SCHEMA,
 	type PageQuery,
 } from "../../../Structures/Utilities/pagination.js";
+import { isAdmin, isSuperuser } from "../../../Structures/Utilities/roles.js";
 
 const path = "/users";
 const method = "GET";
@@ -145,8 +146,13 @@ function route(fastify: FastifyInstance, core: Core) {
 				id: string;
 				createdAt: Date; // Fastify will convert this
 			}> = users.map((user: UserWithCounts) => ({
-				title: user.owner ? "owner" : user.admin ? "admin" : "user",
-				username: user.username,
+				// The superuser keeps the "owner" title the frontend knows
+				title: isSuperuser(user.role)
+					? "owner"
+					: isAdmin(user.role)
+						? "admin"
+						: "user",
+				username: user.username ?? user.name,
 				email: user.email,
 				files: user.files,
 				filesMarkedForDeletion: user.filesMarkedForDeletion,

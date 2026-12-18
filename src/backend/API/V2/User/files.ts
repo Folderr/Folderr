@@ -120,7 +120,7 @@ function route(fastify: FastifyInstance, core: Core) {
 			const responseURL = request.headers.responseurl;
 			let url =
 				typeof responseURL === "string" &&
-				auth.cURLs.includes(responseURL) &&
+				(await core.db.listMirrors(auth.id)).includes(responseURL) &&
 				(await testMirrorURL(fastify.got, responseURL))
 					? responseURL
 					: await core.Utils.determineHomeURL(request);

@@ -5,16 +5,18 @@ import type {
 	FastifyRequest,
 } from "fastify";
 import fp from "fastify-plugin";
-import type { User } from "../Database/db-class.js";
 import { FolderrError } from "../folderr-error.js";
 import { clearUploadHeaders } from "../Utilities/upload-types.js";
 
 // Unhandled errors a route can have before it's taken offline
 const MAX_ERRORS = 5;
 
+/** The fields an error report reads. Fits both the engine's user row and Better Auth's session user */
+export type ReportUser = { id: string; username?: string | null };
+
 export type ReportOptions = {
-	/** The signed-in user. Attached to the Sentry event only if they allow data collection */
-	user?: Pick<User, "id" | "username" | "privacy">;
+	/** The signed-in user. Attached to the Sentry event only if their profile allows data collection */
+	user?: ReportUser;
 	/** Counts towards taking the route offline. Defaults to true */
 	count?: boolean;
 };
@@ -68,27 +70,45 @@ const errorHandlerPlugin: FastifyPluginAsync = async (
 			{ err: error, route, reqId: request?.id },
 			"Unhandled error",
 		);
-		instance.sentry.withScope((scope) => {
-			if (error instanceof Error) scope.setTag("kind", error.name);
+		const capture = (dataCollection: boolean) =>
+			instance.sentry.withScope((scope) => {
+				if (error instanceof Error) scope.setTag("kind", error.name);
 
-			if (request) {
-				scope.setTag("route", route);
-				scope.addEventProcessor((event) =>
-					instance.sentry.addRequestDataToEvent(event, request.raw, {
-						include: { ip: false, user: false },
-					}),
-				);
-			}
+				if (request) {
+					scope.setTag("route", route);
+					scope.addEventProcessor((event) =>
+						instance.sentry.addRequestDataToEvent(
+							event,
+							request.raw,
+							{
+								include: { ip: false, user: false },
+							},
+						),
+					);
+				}
 
-			if (options.user?.privacy?.dataCollection) {
-				scope.setUser({
-					id: options.user.id,
-					username: options.user.username,
-				});
-			}
+				if (options.user && dataCollection) {
+					scope.setUser({
+						id: options.user.id,
+						username: options.user.username ?? undefined,
+					});
+				}
 
-			instance.sentry.captureException(error);
-		});
+				instance.sentry.captureException(error);
+			});
+
+		if (!options.user) {
+			capture(false);
+			return;
+		}
+		// The choice lives in the profile. If it can't be read, report without the user
+		instance.db
+			.findProfile(options.user.id)
+			.then(
+				(profile) => profile.privacy.dataCollection,
+				() => false,
+			)
+			.then(capture);
 	};
 
 	instance.decorate("reportError", reportError);

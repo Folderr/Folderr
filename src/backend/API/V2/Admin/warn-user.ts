@@ -106,7 +106,7 @@ function route(fastify: FastifyInstance, core: Core) {
 					await core.emailer.warnEmail(
 						user.email,
 						request.body.reason,
-						user.username,
+						user.username ?? user.name,
 						url,
 					);
 				} catch (error: unknown) {

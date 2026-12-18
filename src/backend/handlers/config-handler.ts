@@ -36,10 +36,18 @@ const Sentry = z.strictObject({
 	rate: z.coerce.number().gte(0).lte(1).optional(),
 });
 
+const SECRET_SIZE = 32; // Base64 secret length
+const authSecrets = z.strictObject({
+	version: z.number().gt(0),
+	value: z.string().min(SECRET_SIZE),
+});
+
 const Server = z.strictObject({
 	// Not z.httpUrl(): that also demands a dotted domain, which rules out localhost and IPs
 	url: z.url({ protocol: /^https?$/ }),
 	port: z.coerce.number().int().min(MIN_PORT_LINUX).max(MAX_PORT),
+	authSecret: z.string().min(SECRET_SIZE).or(z.array(authSecrets).min(1)),
+	mirrorSecret: z.string().min(SECRET_SIZE),
 	apiOnly: zbool.default(false),
 	trustProxies: zbool.default(false),
 	signups: z.coerce.number().int().min(0).max(2),
@@ -85,6 +93,8 @@ const ENV: Record<string, string> = {
 	FOLDERR_PORT: "server.port",
 	FOLDERR_SIGNUPS: "server.signups",
 	FOLDERR_TRUST_PROXIES: "server.trustProxies",
+	FOLDERR_AUTH_SECRET: "server.authSecret",
+	FOLDERR_MIRROR_SECRET: "server.mirrorSecret",
 	FOLDERR_API_ONLY: "server.apiOnly",
 	FOLDERR_HTTPS_KEY: "server.httpsCertOptions.key",
 	FOLDERR_HTTPS_CERT: "server.httpsCertOptions.cert",

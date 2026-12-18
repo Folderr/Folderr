@@ -1,7 +1,5 @@
-import type { Buffer } from "buffer";
 import jwt, { type Algorithm } from "jsonwebtoken";
 import { ulid } from "ulidx";
-import type { SigningKeys } from "./keys.js";
 
 const { JsonWebTokenError } = jwt;
 
@@ -9,14 +7,11 @@ const { JsonWebTokenError } = jwt;
 export default class Mirrors {
 	readonly #algorithms: Algorithm[];
 
-	readonly #privKey: Buffer;
+	readonly #secretKey: string;
 
-	readonly #pubKey: Buffer;
-
-	constructor(keys: SigningKeys) {
-		this.#algorithms = ["PS256"];
-		this.#privKey = keys.privateKey;
-		this.#pubKey = keys.publicKey;
+	constructor(secretKey: string) {
+		this.#algorithms = ["HS512"];
+		this.#secretKey = secretKey;
 	}
 
 	async genMirrorKey(
@@ -30,7 +25,7 @@ export default class Mirrors {
 					url,
 					mirrorURL,
 				},
-				this.#privKey,
+				this.#secretKey,
 				{
 					issuer: "folderr",
 					jwtid: id,
@@ -53,7 +48,7 @@ export default class Mirrors {
 		mirrorURL: string,
 	): boolean {
 		try {
-			const out = jwt.verify(message.token, this.#pubKey, {
+			const out = jwt.verify(message.token, this.#secretKey, {
 				issuer: "folderr",
 				algorithms: this.#algorithms,
 				audience: "mirror",

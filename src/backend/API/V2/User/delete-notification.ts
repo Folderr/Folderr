@@ -99,7 +99,8 @@ function route(fastify: FastifyInstance, core: Core) {
 		) {
 			const auth = fastify.requestUser(request);
 
-			const notify = auth.notifications?.find(
+			const { notifications } = await core.db.findProfile(auth.id);
+			const notify = notifications.find(
 				(notification) => notification.id === request.params.id,
 			);
 			if (!notify) {

@@ -6,9 +6,11 @@
 	"scripts": {
 		"build": "npm run build:backend && npm run build:frontend",
 		"build:tsc": "tsc --build && npm run build:frontend",
+		"build:packages": "tsc -b packages/better-auth-soft-deletions",
 		"build:frontend": "vite build",
 		"build:typecheck": "npm run typecheck && npm run build",
-		"build:backend": "swc . --config-file ./.swcrc --ignore dist/**,node_modules/** --copy-files --out-dir dist/",
+		"build:backend": "swc . --config-file ./.swcrc --ignore dist/**,node_modules/**,db/** --copy-files --out-dir dist/",
+		"auth:generate": "npx auth@latest generate --config src/backend/security/auth-cli.ts --output src/backend/Structures/Database/Schemas/SQLite/auth.ts",
 		"migrations:gen:sqlite": "drizzle-kit generate --config drizzle/sqlite.config.ts",
 		"migrations:gen:pg": "drizzle-kit generate --config drizzle/pg.config.ts",
 		"migrations:squash:sqlite": "tsx scripts/squash-migrations.ts sqlite",
@@ -20,7 +22,7 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"format": "biome format --write .",
-		"typecheck": "tsc --noEmit --skipLibCheck && vue-tsc --noEmit -p src/frontend",
+		"typecheck": "tsc -b packages/better-auth-soft-deletions && tsc --noEmit --skipLibCheck && vue-tsc --noEmit -p src/frontend",
 		"installdev": "npm i -D && lefthook install"
 	},
 	"type": "module",
@@ -38,6 +40,8 @@
 	},
 	"homepage": "https://github.com/Folderr/Folderr#readme",
 	"dependencies": {
+		"@better-auth/api-key": "^1.7.30",
+		"@better-auth/drizzle-adapter": "^1.7.30",
 		"@fastify/cookie": "^11.0.2",
 		"@fastify/cors": "^11.2.0",
 		"@fastify/helmet": "^13.0.2",
@@ -45,6 +49,7 @@
 		"@fastify/rate-limit": "^10.3.0",
 		"@fastify/static": "^10.1.7",
 		"@fastify/swagger": "^9.7.0",
+		"@folderr-dev/sdk": "^0.1.0",
 		"@headlessui/vue": "^1.7.23",
 		"@heroicons/vue": "^1.0.6",
 		"@iconify-icons/codicon": "^2.0.8",
@@ -58,13 +63,13 @@
 		"@tailwindcss/forms": "^0.5.11",
 		"ajv": "^8.17.1",
 		"argon2": "^0.41.1",
+		"better-auth": "^1.7.30",
 		"dotenv": "^18.0.9",
 		"drizzle-orm": "^1.0.0-rc.5",
 		"fast-glob": "^3.3.3",
 		"fastify": "^5.8.2",
 		"fastify-plugin": "^4.5.1",
 		"file-type": "^21.3.4",
-		"fldrr-web-sdk": "github:Folderr/fldrr-web-sdk",
 		"got": "^11.8.6",
 		"js-yaml": "^4.1.0",
 		"jsonwebtoken": "^9.0.2",
@@ -94,5 +99,6 @@
 		"vite": "^8.3.5",
 		"vue-router": "^4.5.0",
 		"vue-tsc": "^2.2.2"
-	}
+	},
+	"workspaces": ["packages/better-auth-soft-deletions"]
 }

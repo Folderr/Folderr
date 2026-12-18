@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AccountReturn } from "../../../../types/user.js";
 import type { Core } from "../../../internals.js";
 import type { NeoRoute } from "../../../Structures/neo-route.js";
+import { isAdmin, isSuperuser } from "../../../Structures/Utilities/roles.js";
 
 const path = "/account";
 const method = "GET";
@@ -63,8 +64,6 @@ function route(fastify: FastifyInstance, core: Core) {
 								files: { type: "number" },
 								links: { type: "number" },
 								email: { type: "string" },
-								// Set while an email change waits for confirmation
-								pendingEmail: { type: "string" },
 								notifications: {
 									type: "array",
 									items: {
@@ -98,21 +97,23 @@ function route(fastify: FastifyInstance, core: Core) {
 		preHandler: fastify.policy.requireUser,
 		async handler(request: FastifyRequest, reply: FastifyReply) {
 			const user = fastify.requestUser(request);
-			const { files, links } = await core.db.countContent(user.id);
+			const [{ files, links }, profile] = await Promise.all([
+				core.db.countContent(user.id),
+				core.db.findProfile(user.id),
+			]);
 
 			const acc: AccountReturn = {
-				username: user.username,
+				username: user.username ?? user.name,
 				id: user.id,
-				admin: user.admin ?? false,
-				owner: user.owner ?? false,
+				admin: isAdmin(user.role),
+				owner: isSuperuser(user.role),
 				files,
 				links,
 				email: user.email,
-				pendingEmail: user.pendingEmail,
-				notifications: user.notifications,
-				customUrls: user.cURLs,
+				notifications: profile.notifications,
+				customUrls: profile.cURLs,
 				createdAt: user.createdAt.getTime(),
-				privacy: user.privacy,
+				privacy: profile.privacy,
 			};
 			return reply
 				.status(core.codes.ok)

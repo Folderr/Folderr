@@ -103,9 +103,9 @@ export default class Emailer {
 			Boolean(options?.auth.pass) && Boolean(options?.auth.user);
 		if (this.active) {
 			this.mailer = nodemailer.createTransport({
-				...options,
-				tls: { rejectUnauthorized: false }, // Should be added to options
+				tls: { rejectUnauthorized: true }, // Should be added to options
 				connectionTimeout: 45 * 1000,
+				...options,
 			});
 			this.email = email;
 			if (selfTest) {
@@ -178,6 +178,7 @@ export default class Emailer {
 		email: string,
 		verifyLink: string,
 		username: string,
+		instanceLink: string,
 	): Promise<null | SentMessageInfo> {
 		return this.#send(
 			{
@@ -186,6 +187,7 @@ export default class Emailer {
 				text: constants.TEMPLATES.EMAILER_TEXTS.verify(
 					username,
 					verifyLink,
+					instanceLink,
 				),
 			},
 			"Failed to send verification email",

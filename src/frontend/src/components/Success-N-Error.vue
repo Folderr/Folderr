@@ -116,6 +116,17 @@ const addError = (message: string, time?: number): void => {
 	}, time || 3000);
 };
 
+const toError = (
+	error: {
+		message?: string;
+		statusText: string;
+		status?: number;
+		code?: string;
+	} & Record<string, unknown>,
+): void => {
+	addError(error.message ?? error.statusText);
+};
+
 /**
  * Get the index of a success
  *
@@ -137,8 +148,10 @@ const removeError = (index: number): void => {
 defineExpose<{
 	addError: typeof addError;
 	addSuccess: typeof addSuccess;
+	toError: typeof toError;
 }>({
 	addError,
 	addSuccess,
+	toError,
 });
 </script>

@@ -86,7 +86,7 @@ function route(fastify: FastifyInstance, core: Core) {
 				},
 			},
 		},
-		preHandler: fastify.policy.requireSessionOrPassword,
+		preHandler: fastify.policy.requireWebsiteSession,
 		async handler(
 			request: FastifyRequest<RouteTypes>,
 			reply: FastifyReply,
