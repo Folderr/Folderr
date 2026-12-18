@@ -282,6 +282,7 @@ async function confirmDetails(
 				data: {
 					username: normalizeInput(username),
 					displayUsername: username,
+					emailVerified: true,
 				},
 			},
 		});
