@@ -4,6 +4,7 @@ import { fromNodeHeaders } from "better-auth/node";
 import fp from "fastify-plugin";
 import type { Config } from "../handlers/config-handler";
 import type { Connection } from "../Structures/Database/connection";
+import type Emailer from "../Structures/emailer";
 import { requestDeletionFactory } from "../Structures/Utilities/account-deletion";
 import { type Auth, type AuthUser, createAuth } from "./better-auth";
 import Mirrors from "./mirrors";
@@ -37,8 +38,9 @@ export default fp<{
 	connection: Connection;
 	config: Config["server"];
 	addDeleter: () => void;
+	emailer: Emailer;
 }>(
-	async (fastify, { connection, config, addDeleter }) => {
+	async (fastify, { connection, config, addDeleter, emailer }) => {
 		const { db, log } = fastify;
 		log.info("[SecureCore] - Bootstrapping SecureCore into Fastify");
 
@@ -46,6 +48,12 @@ export default fp<{
 		fastify.decorate("requestUser", requestUser);
 		fastify.decorate("mirrors", new Mirrors(config.mirrorSecret));
 		fastify.decorateRequest("user", null);
+
+		if (config.signups === 2 && !emailer?.active) {
+			throw new Error(
+				"Folderr's email verification mode requires an active email configuration\nIf you do not wish to setup emails, then set the signup type to `closed`",
+			);
+		}
 
 		// Authentication
 		fastify.decorate(

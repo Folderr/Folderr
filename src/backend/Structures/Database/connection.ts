@@ -63,7 +63,7 @@ function connectSQLite(config: Config["db"]): SQLiteConnection {
 		mkdirSync(folder, { recursive: true });
 	}
 
-	// The client keeps a pool of connections, and a pragma only reaches the connection it ran on,
+	// Normally we would want a pooled connection but this causes issues with the mixing of Better Auth and Folderr's code
 	// The proxied client is simply the client with a mutex lock on transactions so nothing can be done out of sync
 	// and cause a deadlock
 	const raw = createClient({
@@ -97,8 +97,8 @@ function connectSQLite(config: Config["db"]): SQLiteConnection {
 							level: "fatal",
 							extra: {
 								critical: true,
-								held,
-								waited,
+								heldSeconds: held,
+								waitedSeconds: waited,
 								label: hold.label,
 							},
 						},

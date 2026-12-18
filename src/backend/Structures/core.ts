@@ -369,6 +369,7 @@ export default class Core {
 			connection: this.connection,
 			config: this.config,
 			addDeleter: () => this.addDeleter(),
+			emailer: this.emailer,
 		});
 
 		// Graceful shutdown waits until this set is empty (see shutdownServer). The raw response's

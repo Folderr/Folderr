@@ -39,7 +39,14 @@ function requireRole(
 			});
 		}
 
-		if (!allowed.includes(user.role as rolesStrings)) {
+		const roles = user.role.split(","); // Edge-case: Split multiple roles into an array
+		// Determine if roles intersects with the allowed roles
+		// If it does then we have an *authorized* and authenticated user
+		const hasAllowedRole = roles.some((r) =>
+			allowed.includes(r as rolesStrings),
+		);
+
+		if (!hasAllowedRole) {
 			return reply.status(codes.forbidden).send({
 				code: codes.forbidden,
 				message: "Action forbidden",
