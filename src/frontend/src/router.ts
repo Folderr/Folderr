@@ -62,16 +62,11 @@ const routes: RouteRecordRaw[] = [
 		beforeEnter: adminNavGuards.adminAuthGuard,
 	},
 	{
-		path: "/account/verify/:userid/:token",
+		// Better Auth redirects here after checking the link in a verification email
+		path: "/account/verified",
 		component: () => import("./pages/Verification/Verify.vue"),
 		beforeEnter: userGuards.inverseAuthGuard,
 		name: "Verify Self",
-	},
-	{
-		path: "/account/deny/:userid/:token",
-		component: () => import("./pages/Verification/Deny.vue"),
-		beforeEnter: userGuards.inverseAuthGuard,
-		name: "Deny Self",
 	},
 	{
 		path: "/signup/success",

@@ -135,7 +135,7 @@ import github from "@iconify-icons/codicon/github-inverted";
 import { onMounted, ref } from "vue";
 
 const props = defineProps<{
-	url?: "/" | "/info" | "/signup" | "/account/deny" | "/account/verify";
+	url?: "/" | "/info" | "/signup" | "/account/verified";
 }>();
 
 const width = ref(window.innerWidth);

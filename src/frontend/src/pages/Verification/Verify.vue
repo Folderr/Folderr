@@ -1,14 +1,9 @@
 <template>
 	<div class="bg-bg h-full md:h-screen flex flex-col">
 		<!-- Maybe different navbar here? Maybe just add login link? -->
-		<FNavbar url="/account/verify" />
-		<!--- TODO: Put Logic Here --->
+		<FNavbar url="/account/verified" />
 		<div class="m-auto">
-			<div v-if="loading">
-				<!-- TODO: Replace with spinner -->
-				<Spinner />
-			</div>
-			<div v-else-if="verificationSuccess">
+			<div v-if="verificationSuccess">
 				<svg
 					aria-hidden="true"
 					class="m-auto w-20 h-20 mb-4"
@@ -71,7 +66,7 @@
 					Failed to verify your account
 				</h1>
 				<h2 class="text-2xl text-secondary-text m-auto w-fit">
-					{{ altMessage ? altMessage : error }}
+					{{ error }}
 				</h2>
 			</div>
 		</div>
@@ -81,62 +76,30 @@
 </template>
 
 <script setup lang="ts">
-import * as FolderrSDK from "fldrr-web-sdk";
-import { onMounted, ref } from "vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
-import Spinner from "../../components/Spinner.vue";
 
-const sdk = FolderrSDK.setup();
+/*
+ * Better Auth verifies the email itself when the link in the email is opened, then
+ * redirects here (the callbackURL given at sign-up). A failure arrives as ?error=<code>.
+ */
 const route = useRoute();
 
-const loading = ref(true);
-const verificationSuccess = ref(false);
-const altMessage = ref("");
-const error = ref("");
-const errorCause = ref();
-
-const verifyAccount = async () => {
-	// Verify Plz
-	if (
-		!route.params.token ||
-		!route.params.userid ||
-		Array.isArray(route.params.userid) ||
-		Array.isArray(route.params.token)
-	)
-		return;
-
-	const verification = await sdk.Verification.self.verifySelf(
-		route.params.userid,
-		route.params.token,
-	);
-	if (verification.error) {
-		if (verification.error instanceof Error) {
-			error.value = verification.error.message;
-			errorCause.value = verification.error.cause;
-		} else {
-			error.value = verification.error;
-		}
-	} else if (verification.success) {
-		verificationSuccess.value = true;
-	} else {
-		altMessage.value = "Something went wrong and I don't know what.";
-	}
-
-	loading.value = false;
+const ERROR_MESSAGES: Record<string, string> = {
+	INVALID_TOKEN: "That verification link is invalid.",
+	TOKEN_EXPIRED:
+		"That verification link has expired. Sign up again or ask an admin for help.",
+	USER_NOT_FOUND: "The account for that link no longer exists.",
 };
 
-onMounted(async () => {
-	if (
-		!route.params.token ||
-		!route.params.userid ||
-		Array.isArray(route.params.userid) ||
-		Array.isArray(route.params.token)
-	) {
-		altMessage.value = "Invalid ID or Verification Token Provided";
-		loading.value = false;
-		return;
-	}
-
-	await verifyAccount();
-});
+const errorCode = computed(() =>
+	typeof route.query.error === "string" ? route.query.error : undefined,
+);
+const verificationSuccess = computed(() => !errorCode.value);
+const error = computed(() =>
+	errorCode.value
+		? (ERROR_MESSAGES[errorCode.value] ??
+			`Verification failed (${errorCode.value})`)
+		: "",
+);
 </script>
