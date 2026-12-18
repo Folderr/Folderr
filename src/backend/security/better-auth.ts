@@ -1,7 +1,12 @@
 import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
 import { softUserDeletion } from "@folderr-dev/better-auth-soft-deletions";
-import { createAuthMiddleware } from "better-auth/api";
+import {
+	APIError,
+	createAuthMiddleware,
+	getSessionFromCtx,
+	isAPIError,
+} from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { admin, username } from "better-auth/plugins";
 import type { Config } from "../handlers/config-handler";
@@ -9,6 +14,7 @@ import type { Connection } from "../Structures/Database/connection";
 import * as authSchema from "../Structures/Database/Schemas/SQLite/auth";
 import type Emailer from "../Structures/emailer.js";
 import type { DeletionType } from "../Structures/Utilities/account-deletion";
+import RegExpList from "../Structures/Utilities/reg-exps";
 import {
 	hashPass,
 	PASSWORDS,
@@ -32,6 +38,13 @@ const SETS_PASSWORD = [
 	"/admin/set-user-password",
 ];
 
+const MAX_API_KEYS = 10;
+
+type SignUpResponse = {
+	token: string | null;
+	user?: Record<string, unknown> & { username?: string | null };
+};
+
 export function createAuth(
 	conn: Connection,
 	config: Config["server"],
@@ -49,11 +62,15 @@ export function createAuth(
 		usePlural: true,
 		transaction: true,
 	});
+	const regexs = new RegExpList();
 	return betterAuth({
 		...secretConfig,
 		appName: "Folderr",
 		baseURL: config.url,
 		database: adapter,
+		rateLimit: {
+			enabled: true,
+		},
 		emailVerification: {
 			sendVerificationEmail:
 				emailer !== undefined
@@ -97,6 +114,7 @@ export function createAuth(
 			},
 			customSyntheticUser: ({ coreFields, additionalFields, id }) => ({
 				...coreFields,
+				username: null,
 				role: "user",
 				banned: false,
 				banReason: null,
@@ -107,7 +125,12 @@ export function createAuth(
 			}),
 		},
 		plugins: [
-			username(),
+			username({
+				usernameValidator: (username) => {
+					return regexs.username.test(username);
+				},
+				validationOrder: { username: "post-normalization" },
+			}),
 			admin({
 				ac,
 				roles,
@@ -164,10 +187,95 @@ export function createAuth(
 		],
 		hooks: {
 			before: createAuthMiddleware(async (ctx) => {
+				if (
+					ctx.path === "/admin/set-role" ||
+					ctx.path === "/admin/update-user"
+				) {
+					const requested =
+						ctx.path === "/admin/set-role"
+							? ctx.body?.role
+							: ctx.body?.data?.role;
+					const session = await getSessionFromCtx(ctx);
+					if (requested && session) {
+						const target =
+							(await ctx.context.internalAdapter.findUserById(
+								ctx.body.userId,
+							)) as AuthUser | undefined;
+
+						const isSuperuser = (target?.role ?? "")
+							.split(",")
+							.includes("superuser");
+						const willBeSuper = Array.isArray(requested)
+							? requested.includes("superuser")
+							: requested === "superuser";
+						if (isSuperuser !== willBeSuper) {
+							throw new APIError("FORBIDDEN", {
+								code: "CANNOT_MODIFY_SUPERUSER_ROLE",
+								message:
+									"The superuser role can never be granted or removed from a user",
+							});
+						}
+					}
+				}
+
 				if (SETS_PASSWORD.includes(ctx.path)) {
 					const pass = ctx.body?.newPassword ?? ctx.body?.password;
 					if (typeof pass === "string") passwordChecks(pass);
 				}
+
+				if (
+					ctx.path === "/sign-up/email" &&
+					typeof ctx.body.username !== "string"
+				) {
+					throw new APIError("BAD_REQUEST", {
+						code: "USERNAME_REQUIRED",
+						message:
+							"A username is required to create a Folderr account",
+					});
+				}
+
+				if (ctx.path === "/api-key/create") {
+					const session = await getSessionFromCtx(ctx);
+					if (!session) return;
+
+					const count = await ctx.context.adapter.count({
+						model: "apikey",
+						where: [
+							{
+								field: "referenceId",
+								value: session.user.id,
+							},
+						],
+					});
+
+					if (count >= MAX_API_KEYS) {
+						throw new APIError("FORBIDDEN", {
+							message: `You may have a max of ${MAX_API_KEYS} api keys at any given time. Revoke one to make a new one`,
+							code: "API_KEY_LIMIT_REACHED",
+						});
+					}
+				}
+			}),
+			after: createAuthMiddleware(async (ctx) => {
+				if (ctx.path !== "/sign-up/email" || config.signups === 0)
+					return;
+				const res = ctx.context.returned as SignUpResponse | undefined;
+				if (
+					isAPIError(ctx.context.returned) || // This is an error, we shouldn't modify it
+					!res?.user ||
+					res.user.username !== null
+				)
+					return;
+				return ctx.json({
+					...res,
+					user: {
+						...res.user,
+						username: (ctx.body.username as string).toLowerCase(),
+						displayUsername:
+							ctx.body.displayUsername ??
+							(ctx.body.username as string),
+					},
+				});
 			}),
 		},
 		advanced: {

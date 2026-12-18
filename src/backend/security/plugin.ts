@@ -62,6 +62,7 @@ export default fp<{
 				connection,
 				config,
 				requestDeletionFactory(db, addDeleter, fastify.reportError),
+				emailer,
 			),
 		);
 

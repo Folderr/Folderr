@@ -28,7 +28,7 @@ function requireRole(
 	return async (request: FastifyRequest, reply: FastifyReply) => {
 		const session = await grabSession(request, { apiAllowed });
 		const user = session.response?.user;
-		const cookies = session.headers.getSetCookie();
+		const cookies = session.headers?.getSetCookie() ?? [];
 		if (cookies.length > 0) {
 			reply.header("set-cookie", cookies);
 		}
