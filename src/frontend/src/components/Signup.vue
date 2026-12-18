@@ -3,8 +3,9 @@ import { CheckCircleIcon, UserAddIcon } from "@heroicons/vue/solid";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import type SuccessesErrors from "../components/Success-N-Error.vue";
+import { useUserStore } from "../stores/user.js";
 import { emailRegex, passwordRegex, usernameRegex } from "../utils/regexs";
-import * as api from "../wrappers/api.js";
+import { client as authClient } from "../wrappers/authClient";
 import UInput from "./Underline-Input.vue";
 
 const props = defineProps<{
@@ -27,6 +28,7 @@ const signupBtn = ref<HTMLButtonElement>();
 const emailEl = ref();
 const passw2 = ref();
 const router = useRouter();
+const userStore = useUserStore();
 
 const signup = async () => {
 	if (loading.value) {
@@ -69,28 +71,33 @@ const signup = async () => {
 
 	if (!passwordRegex.test(password.value)) {
 		props.sne?.addError("Password not valid");
-	}
-
-	loading.value = true;
-	const output = await api.signup(
-		username.value,
-		password.value,
-		email.value,
-	);
-	if (output.error) {
-		// Oh no, login failed.
-		if (typeof output.error === "string") {
-			props.sne?.addError(output.error);
-		}
-
-		loading.value = false;
 		return;
 	}
 
-	if (output.success) {
-		// If we signed up, go to the congrats page.
+	loading.value = true;
+	const result = await authClient.signUp.email({
+		email: email.value,
+		password: password.value,
+		name: username.value,
+		username: username.value,
+		// Where Better Auth sends the user after they click the verification link
+		callbackURL: "/account/verified",
+	});
+	loading.value = false;
+
+	if (result.error) {
+		return props.sne?.toError(result.error);
+	}
+
+	// No token means no session yet: the account waits on admin approval or email verification
+	if (!result.data?.token) {
 		return router.push("/signup/success");
 	}
+
+	// Signed in straight away (open signups)
+	userStore.clear();
+	await userStore.loadUser();
+	return router.push("/account");
 };
 
 const jumpToPassword = () => {

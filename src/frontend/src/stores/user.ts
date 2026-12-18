@@ -2,6 +2,7 @@ import { setUser } from "@sentry/vue";
 import { defineStore } from "pinia";
 import type { AccountReturn } from "../../../types/user.js";
 import * as api from "../wrappers/api.js";
+import { useTokens } from "./tokens.js";
 
 interface UserStore {
 	id?: string;
@@ -68,6 +69,8 @@ export const useUserStore = defineStore("user", {
 			}
 		},
 		clear() {
+			const tokens = useTokens();
+			tokens.$reset();
 			this.$reset();
 		},
 	},

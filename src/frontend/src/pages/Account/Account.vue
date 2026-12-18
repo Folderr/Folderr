@@ -749,7 +749,7 @@
 						>
 							<li
 								v-for="token in tokens"
-								:key="token.created"
+								:key="token.id"
 								class="
                                     max-h-min mt-7
                                     grid gap-4
@@ -761,9 +761,11 @@
 
 									<br />Created on:
 									{{
-										new Date(token.created).toLocaleString()
+										new Date(
+											token.createdAt,
+										).toLocaleString()
 									}}
-									<br />Description: {{ token.description }}
+									<br />Description: {{ token.name }}
 								</p>
 								<button
 									type="button"
@@ -806,10 +808,11 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import Spinner from "../../components/Spinner.vue";
 import SuccessesErrors from "../../components/Success-N-Error.vue"; // Success & Error component
-import { useTokens } from "../../stores/tokens.js";
+import { type ApiKey, useTokens } from "../../stores/tokens.js";
 import { useUserStore } from "../../stores/user.js";
 import { passwordRegex, usernameRegex } from "../../utils/regexs.js";
 import * as api from "../../wrappers/api.js";
+import { client as authClient } from "../../wrappers/authClient.js";
 
 const sne = ref();
 
@@ -852,20 +855,6 @@ const isInfoSame = computed(() => {
 
 	return usernameSame && emailSame;
 });
-
-type UpdateInfo =
-	| {
-			email: string;
-			username?: string;
-	  }
-	| {
-			username: string;
-			email?: string;
-	  }
-	| {
-			username: string;
-			email: string;
-	  };
 
 // Refs for managing the "active" class of the mini nav
 const accountdiv = ref<HTMLDivElement>();
@@ -924,6 +913,11 @@ const selectSection = (name: string) => {
 	keepSelectionUntil = Date.now() + 1000;
 };
 
+const EMAIL_DISABLED_CODES = [
+	authClient.$ERROR_CODES.CHANGE_EMAIL_DISABLED.code,
+	authClient.$ERROR_CODES.VERIFICATION_EMAIL_NOT_ENABLED.code,
+] as string[];
+
 const updateInfo = async () => {
 	if (isInfoSame.value) {
 		sne.value?.addError(
@@ -932,57 +926,48 @@ const updateInfo = async () => {
 		return;
 	}
 
-	// @ts-expect-error, Can't assign type to empty object, but I will.
-	const info: UpdateInfo = {};
+	// Username and email are separate Better Auth calls; only send what changed
 	if (username.value !== oldUsername.value) {
-		info.username = username.value;
+		const { error } = await authClient.updateUser({
+			username: username.value,
+		});
+		if (error) {
+			sne.value?.toError(error);
+			return;
+		}
+
+		oldUsername.value = username.value;
+		userStore.$patch({ username: username.value });
+		sne.value?.addSuccess("Username Updated!");
 	}
 
 	if (email.value !== oldEmail.value) {
-		info.email = email.value;
-	}
-
-	try {
-		const updated = await api.updateInfo(info);
-
-		if (updated.success) {
-			oldEmail.value = email.value;
-			oldUsername.value = username.value;
-			sne.value?.addSuccess("Information Updated!");
-			userStore.$patch({
-				email: info.email ?? userStore.email,
-				username: info.username ?? userStore.username,
-			});
-		} else {
-			if (
-				typeof updated.error === "string" &&
-				updated.error.startsWith("Emailer not configured")
-			) {
-				email.value = oldEmail.value;
+		const { error } = await authClient.changeEmail({
+			newEmail: email.value,
+			callbackURL: "/account",
+		});
+		if (error) {
+			if (EMAIL_DISABLED_CODES.includes(error.code ?? "")) {
 				emailerDisabled.value = true;
 			}
+			email.value = oldEmail.value;
+			sne.value?.toError(error);
+			return;
+		}
 
-			sne.value?.addError(
-				typeof updated.error === "string"
-					? updated.error
-					: updated.error.message,
+		// Verified accounts only switch once the new address is confirmed, so ask the server what it is now
+		userStore.clear();
+		await userStore.loadUser();
+		if (userStore.email === email.value) {
+			oldEmail.value = email.value;
+			sne.value?.addSuccess("Email Updated!");
+		} else {
+			email.value = oldEmail.value;
+			sne.value?.addSuccess(
+				"Check your new email address to confirm the change",
+				6000,
 			);
 		}
-	} catch (error) {
-		if (typeof error === "string") {
-			sne.value?.addError(error);
-			return;
-		}
-
-		if (error instanceof Error) {
-			console.log(error);
-			sne.value?.addError(error.message);
-			return;
-		}
-
-		sne.value?.addError("Unknown Error Occured while updating your info");
-		console.log(error);
-		console.log(typeof error);
 	}
 };
 
@@ -1050,49 +1035,21 @@ const updatePassword = async () => {
 		return;
 	}
 
-	try {
-		const updated = await api.updatePassword({
-			password: oldPassword.value,
-			newPassword: password.value,
-		});
-
-		if (updated.success) {
-			oldPassword.value = password.value;
-			password.value = "";
-			sne.value?.addSuccess("Information Updated!");
-		} else {
-			if (
-				typeof updated.error === "string" &&
-				updated.error.startsWith("Emailer not configured")
-			) {
-				email.value = oldEmail.value;
-				emailerDisabled.value = true;
-			}
-
-			sne.value?.addError(
-				typeof updated.error === "string"
-					? updated.error
-					: updated.error.message,
-			);
-		}
-	} catch (error) {
-		if (typeof error === "string") {
-			sne.value?.addError(error);
-			return;
-		}
-
-		if (error instanceof Error) {
-			console.log(error);
-			sne.value?.addError(error.message);
-			return;
-		}
-
-		sne.value?.addError(
-			"Unknown Error Occured while updating your password",
-		);
-		console.log(error);
-		console.log(typeof error);
+	const { error } = await authClient.changePassword({
+		currentPassword: oldPassword.value,
+		newPassword: password.value,
+		// Anyone holding an old session loses it once the password changes
+		revokeOtherSessions: true,
+	});
+	if (error) {
+		sne.value?.toError(error);
+		return;
 	}
+
+	oldPassword.value = "";
+	password.value = "";
+	passwordConfirm.value = "";
+	sne.value?.addSuccess("Password Updated!");
 };
 
 // Privacy Stuff
@@ -1135,29 +1092,15 @@ const updatePrivacy = async () => {
 
 // Account related stuff
 const logoutEverywhere = async () => {
-	const logout = await api.logoutEverywhere();
-
-	if (logout.success) {
-		userStore.clear();
-		return router.push("/");
-	}
-
-	if (logout.error instanceof Error) {
-		sne.value?.addError(logout.error.message);
-		if (import.meta.env.DEV && logout.response) {
-			console.log("Debug Response from API/Logout (everywhere)");
-			console.log(logout.response);
-		}
-
+	// Revokes every session, this one included
+	const { error } = await authClient.revokeSessions();
+	if (error) {
+		sne.value?.toError(error);
 		return;
 	}
 
-	sne.value?.addError(logout.error);
-
-	if (import.meta.env.DEV && logout.response) {
-		console.log("Debug Response from API/Logout (everywhere)");
-		console.log(logout.response);
-	}
+	userStore.clear();
+	return router.push("/");
 };
 
 const owner = ref(false);
@@ -1175,22 +1118,15 @@ const deleteAccount = async (confirmed: boolean) => {
 		return;
 	}
 
-	const deleted = await api.deleteAccount();
-	if (deleted.success) {
-		userStore.clear();
-		return router.push("/account/farewell");
+	// Soft deletion: the account is marked now and its files are removed by the deletion queue
+	const { error } = await authClient.softDeleteUser();
+	if (error) {
+		sne.value?.toError(error);
+		return;
 	}
 
-	if (!deleted.success) {
-		if (deleted.error instanceof Error) {
-			sne.value?.addError(deleted.error.message);
-			return;
-		}
-
-		if (typeof deleted.error === "string") {
-			sne.value?.addError(deleted.error);
-		}
-	}
+	userStore.clear();
+	return router.push("/account/farewell");
 };
 
 const confirmDeleteAccount = async () => {
@@ -1200,7 +1136,7 @@ const confirmDeleteAccount = async () => {
 
 // Token related stuff
 
-const tokens = ref<api.Token[]>([]);
+const tokens = ref<ApiKey[]>([]);
 
 const tokenInfo = reactive<{
 	token: string;
@@ -1220,51 +1156,42 @@ const createToken = async (description: string) => {
 		return;
 	}
 
-	const apitoken = await api.createToken(description);
-	if (apitoken.error) {
+	const { data, error } = await authClient.apiKey.create({
+		name: description,
+	});
+	if (error || !data?.key) {
 		tokenCreateModal();
 		sne.value?.addError(
-			`Token creation failed. Error: ${
-				apitoken.error instanceof Error
-					? apitoken.error.message
-					: apitoken.error
-			}`,
+			`Token creation failed. Error: ${error?.message ?? error?.statusText ?? "No key returned"}`,
 		);
 		return;
 	}
 
-	if (apitoken.success && apitoken.output) {
-		tokenInfo.token = apitoken.output;
-		tokenInfo.description = description;
-		sne.value?.addSuccess("Token Generated");
-		await tokenStore.loadTokens();
-		if (tokenStore.tokens) {
-			tokens.value = tokenStore.tokens;
-		}
-
-		tokenCreateModal();
-		modals.tokens.showDetails = true;
+	// The full key is only returned here; the list only has its first few characters
+	tokenInfo.token = data.key;
+	tokenInfo.description = description;
+	sne.value?.addSuccess("Token Generated");
+	await tokenStore.loadTokens();
+	if (tokenStore.tokens) {
+		tokens.value = tokenStore.tokens;
 	}
+
+	tokenCreateModal();
+	modals.tokens.showDetails = true;
 };
 
 const revokeToken = async (id: string) => {
-	const apitoken = await api.revokeToken(id);
-	if (apitoken.error) {
+	const { error } = await authClient.apiKey.delete({ keyId: id });
+	if (error) {
 		sne.value?.addError(
-			`Token revokation failed. Error: ${
-				apitoken.error instanceof Error
-					? apitoken.error.message
-					: apitoken.error
-			}`,
+			`Token revokation failed. Error: ${error.message ?? error.statusText}`,
 		);
 		return;
 	}
 
-	if (apitoken.success) {
-		sne.value?.addSuccess("Token Revoked");
-		tokens.value = tokens.value.filter((token) => token.id !== id);
-		tokenStore.setTokens(tokens.value);
-	}
+	sne.value?.addSuccess("Token Revoked");
+	tokens.value = tokens.value.filter((token) => token.id !== id);
+	tokenStore.setTokens(tokens.value);
 };
 
 // Instance methods
@@ -1294,7 +1221,7 @@ const downloadSharexConfig = () => {
 		RequestMethod: "POST",
 		RequestURL: `${url.value}/api/file`,
 		Headers: {
-			authorization: tokenInfo.token,
+			"x-api-key": tokenInfo.token,
 		},
 		Body: "MultipartFormData",
 		FileFormName: "Image",
@@ -1322,7 +1249,7 @@ const copySharexConfig = async () => {
 		RequestMethod: "POST",
 		RequestURL: `${url.value}/api/file`,
 		Headers: {
-			authorization: tokenInfo.token,
+			"x-api-key": tokenInfo.token,
 		},
 		Body: "MultipartFormData",
 		FileFormName: "Image",
@@ -1334,51 +1261,21 @@ const copySharexConfig = async () => {
 // Setup the component
 
 onMounted(async () => {
-	if (userStore.username && userStore.id && userStore.email) {
-		username.value = userStore.username;
-		email.value = userStore.email;
-		oldUsername.value = userStore.username;
-		oldEmail.value = userStore.email;
-		loading.value = false;
-		owner.value = userStore.owner;
-		admin.value = userStore.admin;
-		datacollection.value = userStore.privacy.dataCollection;
-		if (tokenStore.tokens) {
-			tokens.value = tokenStore.tokens;
-		} else {
-			await tokenStore.loadTokens();
-			if (tokenStore.tokens) {
-				tokens.value = tokenStore.tokens;
-			} else {
-				tokens.value = [];
-			}
-		}
-	} else {
+	if (!userStore.id || !userStore.email || !userStore.username) {
 		await userStore.loadUser();
-		if (!userStore.email || !userStore.username) {
-			return router.push("/404");
-		}
-
-		if (tokenStore.tokens) {
-			tokens.value = tokenStore.tokens;
-		} else {
-			await tokenStore.loadTokens();
-			if (tokenStore.tokens) {
-				tokens.value = tokenStore.tokens;
-			} else {
-				tokens.value = [];
-			}
-
-			email.value = userStore.email;
-			oldEmail.value = userStore.email;
-			username.value = userStore.username;
-			oldUsername.value = userStore.username;
-			owner.value = userStore.owner;
-			loading.value = false;
-			admin.value = userStore.admin;
-			datacollection.value = userStore.privacy.dataCollection;
-		}
+		if (!userStore.email || !userStore.username) return router.push("/404");
 	}
+	username.value = userStore.username;
+	email.value = userStore.email;
+	oldUsername.value = userStore.username;
+	oldEmail.value = userStore.email;
+	owner.value = userStore.owner;
+	admin.value = userStore.admin;
+	datacollection.value = userStore.privacy.dataCollection;
+
+	if (!tokenStore.tokens) await tokenStore.loadTokens();
+	tokens.value = tokenStore.tokens ?? [];
+	loading.value = false;
 
 	window.addEventListener("scroll", queueActiveSectionUpdate, {
 		passive: true,
