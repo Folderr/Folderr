@@ -62,9 +62,16 @@ export function createAuth(
 								user.email,
 								url,
 								user.name,
+								config.url,
 							)
 					: undefined,
 			sendOnSignUp: true,
+		},
+		user: {
+			changeEmail: {
+				enabled: true,
+				updateEmailWithoutVerification: config.signups !== 2,
+			},
 		},
 		emailAndPassword: {
 			enabled: true,

@@ -1,15 +1,9 @@
 const EMAILER_TEXTS = {
-	verify(username: string, verifyLink: string) {
+	verify(username: string, verifyLink: string, instanceLink: string) {
 		return (
 			`Hello ${username},\n` +
-			`Your Folderr verification link for ${
-				verifyLink.split("/verify")[0]
-			} is ${verifyLink}\n` +
-			"The link will expire in 48 hours.\n" +
-			`If you did not request an account click this link to deny the account request: ${verifyLink.replace(
-				"verify",
-				"deny",
-			)}.`
+			`Your Folderr verification link for ${instanceLink} is ${verifyLink}\n` +
+			"The link will expire in 1 hour."
 		);
 	},
 	forgotPassword(username: string, instanceLink: string, forgotLink: string) {

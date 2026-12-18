@@ -178,6 +178,7 @@ export default class Emailer {
 		email: string,
 		verifyLink: string,
 		username: string,
+		instanceLink: string,
 	): Promise<null | SentMessageInfo> {
 		return this.#send(
 			{
@@ -186,6 +187,7 @@ export default class Emailer {
 				text: constants.TEMPLATES.EMAILER_TEXTS.verify(
 					username,
 					verifyLink,
+					instanceLink,
 				),
 			},
 			"Failed to send verification email",
