@@ -31,7 +31,7 @@ interface ShareXConfig {
 	RequestMethod: "POST";
 	RequestURL: string;
 	Headers: {
-		Authorization: string;
+		"x-api-key": string;
 		responseURL?: string;
 	};
 	Body: "MultipartFormData" | "JSON";
@@ -52,7 +52,7 @@ class ShareXConfigurator {
 
 		// Fresh objects every call, so one user's token can never end up in another's config
 		const headers = () => ({
-			Authorization: token,
+			"x-api-key": token,
 			...(responseURL ? { responseURL } : {}),
 		});
 		const file: ShareXConfig = {

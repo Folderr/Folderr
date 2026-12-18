@@ -76,7 +76,7 @@ function route(fastify: FastifyInstance, core: Core) {
 									RequestURL:
 										"https://folderr.example.com/api/file",
 									Headers: {
-										Authorization:
+										"x-api-key":
 											"eyJhbGciOiJFUzI1NiJ9.eyJ1aWQiOiIwMUpCOFo2UTNLNE05In0.c2lnbmF0dXJl",
 									},
 									Body: "MultipartFormData",
@@ -91,7 +91,7 @@ function route(fastify: FastifyInstance, core: Core) {
 									RequestURL:
 										"https://folderr.example.com/api/link",
 									Headers: {
-										Authorization:
+										"x-api-key":
 											"eyJhbGciOiJFUzI1NiJ9.eyJ1aWQiOiIwMUpCOFo2UTNLNE05In0.c2lnbmF0dXJl",
 									},
 									Body: "JSON",
