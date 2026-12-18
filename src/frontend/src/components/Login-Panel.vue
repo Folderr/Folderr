@@ -2,7 +2,7 @@
 import { CheckCircleIcon, LoginIcon } from "@heroicons/vue/solid";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
-import * as api from "../wrappers/api.js";
+import { client as authClient } from "../wrappers/authClient";
 import type SuccessesErrors from "./Success-N-Error.vue";
 import UInput from "./Underline-Input.vue";
 
@@ -45,21 +45,22 @@ const login = async () => {
 	}
 
 	loading.value = true;
-	const output = await api.login(username.value, password.value);
-	if (output.error) {
-		// Oh no, login failed.
-		if (typeof output.error === "string") {
-			props.sne?.addError(output.error);
-		}
+	const result = username.value.includes("@")
+		? await authClient.signIn.email({
+				email: username.value,
+				password: password.value,
+			})
+		: await authClient.signIn.username({
+				username: username.value,
+				password: password.value,
+			});
+	loading.value = false;
 
-		loading.value = false;
-		return;
+	if (result?.error) {
+		return props.sne?.toError(result.error);
 	}
 
-	if (output.success) {
-		// If we logged in, go to the account page.
-		return router.push("/account");
-	}
+	return router.push("/account");
 };
 
 const jumpToPassword = () => {

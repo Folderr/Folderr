@@ -106,7 +106,7 @@
           content-center
           justify-center"
 			>
-				<Login :sne="sne" />
+				<LoginPanel :sne="sne" />
 				<div class="flex mt-2 justify-center w-full font-headline">
 					<p class="text-secondary-text">new here?</p>
 					<a
@@ -132,7 +132,7 @@
 import { Icon } from "@iconify/vue";
 import github from "@iconify-icons/codicon/github-inverted";
 import { onMounted, ref } from "vue";
-import Login from "../components/Login.vue";
+import LoginPanel from "../components/Login-Panel.vue";
 import SuccessesErrors from "../components/Success-N-Error.vue";
 
 const width = ref(window.innerWidth);
