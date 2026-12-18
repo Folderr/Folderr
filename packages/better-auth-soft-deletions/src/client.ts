@@ -5,5 +5,8 @@ export const softUserDeletionClient = () => {
 	return {
 		id: "soft-user-deletion",
 		$InferServerPlugin: {} as ReturnType<typeof softUserDeletion>,
+		pathMethods: {
+			"/soft-delete-user": "POST",
+		},
 	} satisfies BetterAuthClientPlugin;
 };
