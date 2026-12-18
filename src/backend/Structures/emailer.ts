@@ -103,9 +103,9 @@ export default class Emailer {
 			Boolean(options?.auth.pass) && Boolean(options?.auth.user);
 		if (this.active) {
 			this.mailer = nodemailer.createTransport({
-				...options,
-				tls: { rejectUnauthorized: false }, // Should be added to options
+				tls: { rejectUnauthorized: true }, // Should be added to options
 				connectionTimeout: 45 * 1000,
+				...options,
 			});
 			this.email = email;
 			if (selfTest) {
